@@ -15,39 +15,48 @@ import java.util.Map;
  * @param deep            descend into open Shadow DOM roots
  * @param withSelectors   generate CSS/XPath for each element (slower: verifies each candidate)
  * @param locators        PageObject locators to evaluate on the page, by caller-chosen id
+ * @param light           describe only what an inventory key needs (no geometry/containers), and elements
+ *                        matched by a locator not at all — the coverage hot path
+ * @param trackChanges    watch the DOM for changes, enabling {@link SelectorEngine#scanIfChanged}
  */
 public record ScanOptions(String elementSelector,
                           List<String> ignoreSelectors,
                           boolean includeHidden,
                           boolean deep,
                           boolean withSelectors,
-                          Map<String, PoLocator> locators) {
+                          Map<String, PoLocator> locators,
+                          boolean light,
+                          boolean trackChanges) {
 
     public ScanOptions {
         ignoreSelectors = ignoreSelectors == null ? List.of() : List.copyOf(ignoreSelectors);
         locators = locators == null ? Map.of() : Map.copyOf(locators);
     }
 
-    /** Visible elements only, no selector generation — what the coverage DOM scan needs. */
+    /** Visible elements only, light descriptions, no selector generation — the coverage DOM scan. */
     public static ScanOptions coverage(String elementSelector, List<String> ignoreSelectors) {
-        return new ScanOptions(elementSelector, ignoreSelectors, false, false, false, Map.of());
+        return new ScanOptions(elementSelector, ignoreSelectors, false, false, false, Map.of(), true, false);
     }
 
     /** Everything incl. hidden elements and Shadow DOM, with selectors — what the inspector needs. */
     public static ScanOptions inspector() {
-        return new ScanOptions(null, List.of(), true, true, true, Map.of());
+        return new ScanOptions(null, List.of(), true, true, true, Map.of(), false, false);
     }
 
     public ScanOptions withElementSelector(String selector) {
-        return new ScanOptions(selector, ignoreSelectors, includeHidden, deep, withSelectors, locators);
+        return new ScanOptions(selector, ignoreSelectors, includeHidden, deep, withSelectors, locators, light, trackChanges);
     }
 
     public ScanOptions withIgnore(List<String> ignore) {
-        return new ScanOptions(elementSelector, ignore, includeHidden, deep, withSelectors, locators);
+        return new ScanOptions(elementSelector, ignore, includeHidden, deep, withSelectors, locators, light, trackChanges);
     }
 
     public ScanOptions withLocators(Map<String, PoLocator> locators) {
-        return new ScanOptions(elementSelector, ignoreSelectors, includeHidden, deep, withSelectors, locators);
+        return new ScanOptions(elementSelector, ignoreSelectors, includeHidden, deep, withSelectors, locators, light, trackChanges);
+    }
+
+    public ScanOptions withTrackChanges(boolean track) {
+        return new ScanOptions(elementSelector, ignoreSelectors, includeHidden, deep, withSelectors, locators, light, track);
     }
 
     Map<String, Object> toJs() {
@@ -57,6 +66,8 @@ public record ScanOptions(String elementSelector,
         m.put("includeHidden", includeHidden);
         m.put("deep", deep);
         m.put("withSelectors", withSelectors);
+        m.put("light", light);
+        m.put("trackChanges", trackChanges);
         m.put("locators", JsValues.locators(locators));
         return m;
     }

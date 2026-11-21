@@ -48,6 +48,15 @@ public class SelectorEngine {
         return ScanResult.from(call(driver, "scan(arguments[0])", options.toJs()));
     }
 
+    /**
+     * Scan only if the DOM changed since the last scan with {@link ScanOptions#trackChanges()} on this
+     * document (one cheap round-trip when nothing changed).
+     */
+    public java.util.Optional<ScanResult> scanIfChanged(WebDriver driver, ScanOptions options) {
+        Object raw = call(driver, "scanIfChanged(arguments[0])", options.withTrackChanges(true).toJs());
+        return raw == null ? java.util.Optional.empty() : java.util.Optional.of(ScanResult.from(raw));
+    }
+
     /** Describe a single element (attributes, visibility, container). */
     public ElementInfo describe(WebDriver driver, WebElement element) {
         return ElementInfo.from(call(driver, "describe(arguments[0])", unwrap(element)));
@@ -75,8 +84,10 @@ public class SelectorEngine {
     public Resolution resolve(WebDriver driver, WebElement element, Map<String, PoLocator> locators) {
         Object raw = call(driver, "resolve(arguments[0], arguments[1])",
                 unwrap(element), JsValues.locators(locators));
-        if (!(raw instanceof Map<?, ?> m)) return new Resolution(null, List.of());
-        return new Resolution(ElementInfo.from(m.get("element")), JsValues.strings(m.get("locators")));
+        if (!(raw instanceof Map<?, ?> m)) return new Resolution(null, List.of(), null);
+        Object url = m.get("url");
+        return new Resolution(ElementInfo.from(m.get("element")), JsValues.strings(m.get("locators")),
+                url == null ? null : url.toString());
     }
 
     /** Evaluate PageObject locators on the current page. */
@@ -104,8 +115,9 @@ public class SelectorEngine {
      *
      * @param element    description of the element (or of its {@code <select>} for an option)
      * @param locatorIds ids of the locators pointing to it; empty → not declared in any PageObject
+     * @param url        {@code location.href} at resolution time
      */
-    public record Resolution(ElementInfo element, List<String> locatorIds) {}
+    public record Resolution(ElementInfo element, List<String> locatorIds, String url) {}
 
     // ── plumbing ──────────────────────────────────────────────────────────────
 
@@ -116,8 +128,8 @@ public class SelectorEngine {
                 + " return u." + invocation + ";";
         Object result = js.executeScript(script, args);
         if (MISSING.equals(result)) {
-            js.executeScript(source);
-            result = js.executeScript(script, args);
+            // install and call in one round-trip (first call on every new document)
+            result = js.executeScript(source + "\n" + script, args);
             if (MISSING.equals(result)) {
                 throw new IllegalStateException("selector-engine.js could not be installed (CSP or non-HTML document?)");
             }

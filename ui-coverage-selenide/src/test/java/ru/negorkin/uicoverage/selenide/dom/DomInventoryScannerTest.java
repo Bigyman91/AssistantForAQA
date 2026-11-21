@@ -66,6 +66,27 @@ public class DomInventoryScannerTest {
                 .containsExactly("#email");
     }
 
+    @Test
+    public void rescanOnlyWhenDomChanged() {
+        CoverageInventory inventory = new CoverageInventory();
+        DomInventoryScanner tracking = new DomInventoryScanner(inventory, new ElementKeyResolver(true),
+                null, List.of(), new SelectorEngine(), registry);
+        tracking.setTrackChanges(true);
+
+        Selenide.open(fixtureUrl);
+        tracking.scan(driver(), PAGE);
+        assertThat(tracking.rescanIfChanged(driver(), PAGE)).as("nothing changed").isEmpty();
+
+        Selenide.executeJavaScript(
+                "var b = document.createElement('button'); b.id = 'late-button'; b.textContent = 'Late';"
+                        + "document.body.appendChild(b);");
+        assertThat(tracking.rescanIfChanged(driver(), PAGE)).hasValueSatisfying(url -> assertThat(url).endsWith(".html"));
+        assertThat(inventory.get(new ElementKey(PAGE, Selector.ofId("late-button"))))
+                .hasValueSatisfying(e -> assertThat(e.isInDom()).isTrue());
+
+        assertThat(tracking.rescanIfChanged(driver(), PAGE)).as("changes consumed").isEmpty();
+    }
+
     /** Regression: a reload mid-command used to produce a phantom "unknown" touched entry. */
     @Test
     public void staleElementAfterReloadResolvesToNothing() {

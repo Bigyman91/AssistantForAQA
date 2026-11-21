@@ -80,6 +80,7 @@ public final class UiCoverage {
         this.domScanner = new DomInventoryScanner(inventory, resolver, config.elementSelector,
                 config.ignoreSelectors, engine, registry);
         this.webDriverListener = new CoverageWebDriverListener(inventory, normalizer, domScanner);
+        this.webDriverListener.setScanEveryAction(config.scanOn == UiCoverageConfig.ScanMode.EVERY_ACTION);
         this.calculator = new CoverageCalculator(config.knownPages.size());
         this.jsonWriter = new JsonReportWriter(Path.of(config.outputDir));
         this.htmlWriter = new HtmlReportWriter(Path.of(config.outputDir));

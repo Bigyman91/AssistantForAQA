@@ -36,7 +36,10 @@ public class CoverageWebDriverListener implements WebDriverListener {
     private final UrlNormalizer       urlNormalizer;
     private final DomInventoryScanner domScanner;
 
-    private volatile String lastUrl = "";
+    /** URL of the last scanned document, per thread (Selenide keeps one driver per thread). */
+    private final ThreadLocal<String> lastUrl = new ThreadLocal<>();
+
+    private volatile boolean scanEveryAction;
 
     public CoverageWebDriverListener(CoverageInventory inventory,
                                      UrlNormalizer urlNormalizer,
@@ -73,34 +76,34 @@ public class CoverageWebDriverListener implements WebDriverListener {
 
     @Override
     public void beforeClick(WebElement element) {
-        touch(element, InteractionType.INTERACTED, true);
+        touch(element, InteractionType.INTERACTED);
     }
 
     @Override
     public void beforeSendKeys(WebElement element, CharSequence... keysToSend) {
-        touch(element, InteractionType.INTERACTED, false);
+        touch(element, InteractionType.INTERACTED);
     }
 
     @Override
     public void beforeClear(WebElement element) {
-        touch(element, InteractionType.INTERACTED, false);
+        touch(element, InteractionType.INTERACTED);
     }
 
     @Override
     public void beforeSubmit(WebElement element) {
-        touch(element, InteractionType.INTERACTED, false);
+        touch(element, InteractionType.INTERACTED);
     }
 
     // ── verifications ─────────────────────────────────────────────────────────
 
     @Override
     public void beforeGetText(WebElement element) {
-        touch(element, InteractionType.VERIFIED, false);
+        touch(element, InteractionType.VERIFIED);
     }
 
     @Override
     public void beforeGetAttribute(WebElement element, String name) {
-        touch(element, InteractionType.VERIFIED, false);
+        touch(element, InteractionType.VERIFIED);
     }
 
     /** Reads without a dedicated hook in this Selenium version (Selenide reads {@code value} this way). */
@@ -110,23 +113,23 @@ public class CoverageWebDriverListener implements WebDriverListener {
     @Override
     public void beforeAnyWebElementCall(WebElement element, java.lang.reflect.Method method, Object[] args) {
         if (OTHER_READS.contains(method.getName())) {
-            touch(element, InteractionType.VERIFIED, false);
+            touch(element, InteractionType.VERIFIED);
         }
     }
 
     @Override
     public void beforeIsDisplayed(WebElement element) {
-        touch(element, InteractionType.VERIFIED, false);
+        touch(element, InteractionType.VERIFIED);
     }
 
     @Override
     public void beforeIsEnabled(WebElement element) {
-        touch(element, InteractionType.VERIFIED, false);
+        touch(element, InteractionType.VERIFIED);
     }
 
     @Override
     public void beforeIsSelected(WebElement element) {
-        touch(element, InteractionType.VERIFIED, false);
+        touch(element, InteractionType.VERIFIED);
     }
 
     // ── Selenide commands implemented in JavaScript ──────────────────────────
@@ -165,24 +168,40 @@ public class CoverageWebDriverListener implements WebDriverListener {
     /** {@link SelenideCommandContext#onCommandEnd} handler. */
     public void commandFinished(SelenideCommandContext.Command command) {
         InteractionType type = command.interaction();
-        if (type == null || command.wasTouched() || command.lastFound().isEmpty()) return;
-        withDriver(driver -> {
-            PageKey page = currentPage(driver);
-            for (WebElement el : command.lastFound()) {
-                for (ElementKey key : domScanner.resolveElements(driver, page, el)) {
-                    inventory.markTouched(key, type);
-                }
+        if (type != null && !command.wasTouched() && !command.lastFound().isEmpty()) {
+            withDriver(driver -> {
+                for (WebElement el : command.lastFound()) record(driver, el, type);
+            });
+        }
+        if (scanEveryAction && command.intent() == SelenideCommandContext.Intent.INTERACT) {
+            withDriver(this::rescanAfterAction);
+        }
+    }
+
+    /**
+     * {@code scan-on: EVERY_ACTION}: after an interaction, scan again if the DOM changed —
+     * modals, menus and lazy content become part of the denominator, not only once touched.
+     */
+    private void rescanAfterAction(WebDriver driver) {
+        String known = lastUrl.get();
+        if (known == null) return;
+        domScanner.rescanIfChanged(driver, urlNormalizer.normalizeLiveUrl(known)).ifPresent(url -> {
+            if (!url.isEmpty() && !withoutFragment(url).equals(withoutFragment(known))) {
+                processNavigation(driver, url);   // SPA route change: scan as the new page
             }
         });
     }
 
+    /** Enable {@code scan-on: EVERY_ACTION}. */
+    public void setScanEveryAction(boolean scanEveryAction) {
+        this.scanEveryAction = scanEveryAction;
+        domScanner.setTrackChanges(scanEveryAction);
+    }
+
     // ── core ──────────────────────────────────────────────────────────────────
 
-    /**
-     * @param webDriverLevel classification used outside Selenide commands
-     * @param mayNavigate    re-scan first if the URL changed since the last scan (SPA routing)
-     */
-    private void touch(WebElement element, InteractionType webDriverLevel, boolean mayNavigate) {
+    /** @param webDriverLevel classification used outside Selenide commands */
+    private void touch(WebElement element, InteractionType webDriverLevel) {
         Optional<SelenideCommandContext.Command> command = SelenideCommandContext.current();
         InteractionType type = webDriverLevel;
         if (command.isPresent()) {
@@ -191,39 +210,38 @@ public class CoverageWebDriverListener implements WebDriverListener {
             if (!command.get().firstTouch(elementId(element))) return;  // already counted in this command
         }
         InteractionType finalType = type;
-        withDriver(driver -> {
-            if (mayNavigate) checkUrlChange(driver);
-            PageKey page = currentPage(driver);
-            for (ElementKey key : domScanner.resolveElements(driver, page, element)) {
-                inventory.markTouched(key, finalType);
-            }
-        });
+        withDriver(driver -> record(driver, element, finalType));
+    }
+
+    /**
+     * Resolve and mark an element. One browser round-trip in the common case: the page comes from the
+     * URL remembered at the last scan, and the resolution reports the live URL — if the document moved
+     * on (SPA routing, redirect) the new page is scanned and the element resolved again.
+     */
+    private void record(WebDriver driver, WebElement element, InteractionType type) {
+        String known = lastUrl.get();
+        if (known == null) {                       // first touch on this thread without a navigation event
+            known = driver.getCurrentUrl();
+            processNavigation(driver, known);
+        }
+        DomInventoryScanner.Resolved r = domScanner.resolve(driver, urlNormalizer.normalizeLiveUrl(known), element);
+        if (r.url() != null && !withoutFragment(r.url()).equals(withoutFragment(known))) {
+            processNavigation(driver, r.url());
+            r = domScanner.resolve(driver, urlNormalizer.normalizeLiveUrl(r.url()), element);
+        }
+        for (ElementKey key : r.keys()) inventory.markTouched(key, type);
     }
 
     private void processNavigation(WebDriver driver, String url) {
         PageKey page = urlNormalizer.normalizeLiveUrl(url);
         inventory.markPageVisited(page);
         domScanner.scan(driver, page);
-        lastUrl = url;
+        lastUrl.set(url);
     }
 
-    private void checkUrlChange(WebDriver driver) {
-        try {
-            String current = driver.getCurrentUrl();
-            if (current != null && !current.equals(lastUrl)) {
-                processNavigation(driver, current);
-            }
-        } catch (Exception ignored) {
-            // best effort
-        }
-    }
-
-    private PageKey currentPage(WebDriver driver) {
-        try {
-            return urlNormalizer.normalizeLiveUrl(driver.getCurrentUrl());
-        } catch (Exception e) {
-            return PageKey.UNKNOWN;
-        }
+    private static String withoutFragment(String url) {
+        int hash = url.indexOf('#');
+        return hash < 0 ? url : url.substring(0, hash);
     }
 
     private static String elementId(WebElement element) {

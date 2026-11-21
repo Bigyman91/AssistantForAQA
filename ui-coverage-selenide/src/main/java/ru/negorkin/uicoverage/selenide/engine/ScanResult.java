@@ -11,12 +11,14 @@ import java.util.Objects;
  * @param elements   matched elements in document order
  * @param containers all modal-like containers in the document (open and closed)
  * @param locators   per requested PageObject locator id: how it matched
+ * @param url        {@code location.href} at scan time (null if unknown)
  */
 public record ScanResult(List<ElementInfo> elements,
                          List<ContainerInfo> containers,
-                         Map<String, LocatorMatch> locators) {
+                         Map<String, LocatorMatch> locators,
+                         String url) {
 
-    static final ScanResult EMPTY = new ScanResult(List.of(), List.of(), Map.of());
+    static final ScanResult EMPTY = new ScanResult(List.of(), List.of(), Map.of(), null);
 
     static ScanResult from(Object raw) {
         if (!(raw instanceof Map<?, ?> m)) return EMPTY;
@@ -24,7 +26,8 @@ public record ScanResult(List<ElementInfo> elements,
                 .map(ElementInfo::from).filter(Objects::nonNull).toList();
         List<ContainerInfo> containers = JsValues.list(m.get("containers")).stream()
                 .map(ContainerInfo::from).filter(Objects::nonNull).toList();
-        return new ScanResult(elements, containers, locatorMatches(m.get("locators")));
+        Object url = m.get("url");
+        return new ScanResult(elements, containers, locatorMatches(m.get("locators")), url == null ? null : url.toString());
     }
 
     static Map<String, LocatorMatch> locatorMatches(Object raw) {

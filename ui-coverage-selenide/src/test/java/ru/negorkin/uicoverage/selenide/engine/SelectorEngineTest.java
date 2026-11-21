@@ -267,10 +267,15 @@ public class SelectorEngineTest {
         WebElement secondRowButton = driver().findElement(By.xpath("(//tr)[2]//button"));
         SelectorEngine.Resolution r = engine.resolve(driver(), secondRowButton, locators);
         assertThat(r.locatorIds()).containsExactlyInAnyOrder("all", "second");
-        assertThat(r.element().tag()).isEqualTo("button");
+        assertThat(r.element()).as("declared: no description needed").isNull();
+        assertThat(r.url()).endsWith("/engine-fixture.html");
 
         WebElement undeclared = driver().findElement(By.id("email"));
-        assertThat(engine.resolve(driver(), undeclared, locators).locatorIds()).isEmpty();
+        SelectorEngine.Resolution u = engine.resolve(driver(), undeclared, locators);
+        assertThat(u.locatorIds()).isEmpty();
+        assertThat(u.element().attributes())
+                .containsEntry("tag", "input").containsEntry("id", "email")
+                .containsKeys("testid", "name", "ariaLabel", "text", "cssPath", "type");
     }
 
     @Test
@@ -278,7 +283,6 @@ public class SelectorEngineTest {
         WebElement option = driver().findElement(By.cssSelector("#sort option[value=name]"));
         SelectorEngine.Resolution r = engine.resolve(driver(), option, Map.of("sort", css("select#sort")));
         assertThat(r.locatorIds()).containsExactly("sort");
-        assertThat(r.element().tag()).isEqualTo("select");
     }
 
     @Test
@@ -287,10 +291,14 @@ public class SelectorEngineTest {
                 .withLocators(Map.of("save", css("[data-testid=save-order]")));
         ScanResult r = engine.scan(driver(), opts);
         assertThat(r.locators().get("save")).isEqualTo(new LocatorMatch(1, 1));
-        assertThat(r.elements()).filteredOn(e -> e.attr("testid").equals("save-order"))
-                .singleElement().satisfies(e -> assertThat(e.locatorIds()).containsExactly("save"));
+        assertThat(r.elements()).filteredOn(e -> e.locatorIds().contains("save"))
+                .singleElement().satisfies(e -> assertThat(e.tag()).isEqualTo("button"));
         assertThat(r.elements()).filteredOn(e -> e.attr("id").equals("email"))
-                .singleElement().satisfies(e -> assertThat(e.locatorIds()).isEmpty());
+                .singleElement().satisfies(e -> {
+                    assertThat(e.locatorIds()).isEmpty();
+                    assertThat(e.visible()).isTrue();
+                    assertThat(e.attr("cssPath")).isNotBlank();
+                });
     }
 
     // ── describe / count / install ────────────────────────────────────────────

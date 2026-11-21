@@ -44,6 +44,7 @@ public class DomInventoryScanner {
     private final PageObjectRegistry registry;
     private final ScanOptions        options;
     private final Set<String>        reportedInvalid = ConcurrentHashMap.newKeySet();
+    private volatile boolean         trackChanges;
 
     public DomInventoryScanner(CoverageInventory inventory,
                                ElementKeyResolver resolver,
@@ -79,33 +80,59 @@ public class DomInventoryScanner {
         if (!(driver instanceof JavascriptExecutor)) return;
         try {
             Indexed po = index(pageKey);
-            ScanResult result = engine.scan(driver, options.withLocators(po.locators()));
-
-            result.locators().forEach((id, match) -> {
-                PageObjectElement field = po.byId().get(id);
-                if (field == null) return;
-                if (match.isInvalid()) {
-                    warnInvalid(field);
-                } else if (match.isRendered()) {
-                    inventory.merge(DiscoveredElement.builder(field.page(), field.key().getSelector(), Origin.DOM_SCAN)
-                            .displayName(field.displayName())
-                            .build(), Origin.DOM_SCAN);
-                }
-            });
-
-            for (ElementInfo info : result.elements()) {
-                if (!info.locatorIds().isEmpty()) continue;   // represented by its PageObject entry
-                Map<String, String> attrs = info.attributes();
-                ElementKey key = resolver.fromAttributes(pageKey, attrs);
-                String displayName = firstNonBlank(
-                        attrs.get("id"), attrs.get("ariaLabel"), attrs.get("text"),
-                        attrs.get("testid"), attrs.get("tag"));
-                inventory.merge(DiscoveredElement.builder(pageKey, key.getSelector(), Origin.DOM_SCAN)
-                        .displayName(displayName != null ? displayName : key.getSelector().getValue())
-                        .build(), Origin.DOM_SCAN);
-            }
+            merge(pageKey, po, engine.scan(driver, options.withLocators(po.locators()).withTrackChanges(trackChanges)));
         } catch (Exception e) {
             LOG.warn("[UiCoverage] DOM inventory scan failed for {}: {}", pageKey, e.getMessage());
+        }
+    }
+
+    /**
+     * Re-scan only if the DOM changed since the last scan (modals, lazy content, SPA re-renders) —
+     * {@code scan-on: EVERY_ACTION}.
+     *
+     * @return the document URL if a scan happened (lets the caller notice an SPA route change), else empty
+     */
+    public Optional<String> rescanIfChanged(WebDriver driver, PageKey pageKey) {
+        if (!(driver instanceof JavascriptExecutor)) return Optional.empty();
+        try {
+            Indexed po = index(pageKey);
+            Optional<ScanResult> result = engine.scanIfChanged(driver, options.withLocators(po.locators()));
+            result.ifPresent(r -> merge(pageKey, po, r));
+            return result.map(r -> r.url() == null ? "" : r.url());
+        } catch (Exception e) {
+            LOG.debug("[UiCoverage] Re-scan failed for {}: {}", pageKey, e.toString());
+            return Optional.empty();
+        }
+    }
+
+    /** Make {@link #scan} watch DOM changes so {@link #rescanIfChanged} can skip unchanged pages. */
+    public void setTrackChanges(boolean trackChanges) {
+        this.trackChanges = trackChanges;
+    }
+
+    private void merge(PageKey pageKey, Indexed po, ScanResult result) {
+        result.locators().forEach((id, match) -> {
+            PageObjectElement field = po.byId().get(id);
+            if (field == null) return;
+            if (match.isInvalid()) {
+                warnInvalid(field);
+            } else if (match.isRendered()) {
+                inventory.merge(DiscoveredElement.builder(field.page(), field.key().getSelector(), Origin.DOM_SCAN)
+                        .displayName(field.displayName())
+                        .build(), Origin.DOM_SCAN);
+            }
+        });
+
+        for (ElementInfo info : result.elements()) {
+            if (!info.locatorIds().isEmpty()) continue;   // represented by its PageObject entry
+            Map<String, String> attrs = info.attributes();
+            ElementKey key = resolver.fromAttributes(pageKey, attrs);
+            String displayName = firstNonBlank(
+                    attrs.get("id"), attrs.get("ariaLabel"), attrs.get("text"),
+                    attrs.get("name"), attrs.get("testid"), attrs.get("tag"));
+            inventory.merge(DiscoveredElement.builder(pageKey, key.getSelector(), Origin.DOM_SCAN)
+                    .displayName(displayName != null ? displayName : key.getSelector().getValue())
+                    .build(), Origin.DOM_SCAN);
         }
     }
 
@@ -118,8 +145,23 @@ public class DomInventoryScanner {
      * and that attempt is recorded.</p>
      */
     public List<ElementKey> resolveElements(WebDriver driver, PageKey pageKey, WebElement element) {
+        return resolve(driver, pageKey, element).keys();
+    }
+
+    /**
+     * Keys for an element plus the document URL at that moment, in one browser round-trip.
+     *
+     * @param keys see {@link #resolveElements}
+     * @param url  {@code location.href}, or null if the element could not be resolved
+     */
+    public record Resolved(List<ElementKey> keys, String url) {
+        static final Resolved NONE = new Resolved(List.of(), null);
+    }
+
+    /** Like {@link #resolveElements}, also returning the current URL (lets callers detect SPA navigation). */
+    public Resolved resolve(WebDriver driver, PageKey pageKey, WebElement element) {
         if (!(driver instanceof JavascriptExecutor)) {
-            return List.of();
+            return Resolved.NONE;
         }
         try {
             Indexed po = index(pageKey);
@@ -130,17 +172,17 @@ public class DomInventoryScanner {
                     PageObjectElement field = po.byId().get(id);
                     if (field != null) keys.add(field.key());
                 }
-                return List.copyOf(keys);
+                return new Resolved(List.copyOf(keys), r.url());
             }
             if (r.element() != null) {
-                return List.of(resolver.fromAttributes(pageKey, r.element().attributes()));
+                return new Resolved(List.of(resolver.fromAttributes(pageKey, r.element().attributes())), r.url());
             }
             LOG.debug("[UiCoverage] resolveElements: engine returned no description");
         } catch (Exception e) {
             // typically StaleElementReferenceException during a page reload
             LOG.debug("[UiCoverage] Could not resolve element via JS: {}", e.toString());
         }
-        return List.of();
+        return Resolved.NONE;
     }
 
     // ── helpers ───────────────────────────────────────────────────────────────

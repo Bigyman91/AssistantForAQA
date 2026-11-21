@@ -159,6 +159,7 @@ public class HeaderComponent {
 | `ui-coverage.url-patterns` | `[]` | Правила нормализации URL: `"/users/\\d+ -> /users/{id}"` |
 | `ui-coverage.element-selector` | `button,a[href],input,...` | CSS для DOM-сканера |
 | `ui-coverage.ignore-selectors` | `[]` | CSS для исключения элементов |
+| `ui-coverage.scan-on` | `NAVIGATION` | `EVERY_ACTION` — пересканировать DOM после каждого действия, если он изменился (модалки, ленивый контент, SPA) |
 | `ui-coverage.prefer-data-testid` | `true` | Предпочитать `data-testid` как ключ |
 | `ui-coverage.page-objects.scan-paths` | `[]` | Пути к исходникам PageObject |
 | `ui-coverage.page-objects.follow-inheritance` | `true` | Включать поля родительских классов |
@@ -280,5 +281,6 @@ ui-coverage-example-junit5/       Пример: JUnit 5 без Spring
 - **Вычисляемые селекторы** `$("btn#" + id)`, константы, `parent()` / `closest()` не извлекаются статически — поле попадает в инвентарь с типом `FIELD_NAME`, помечается `selectorResolution: dynamic` и не сопоставляется с DOM.
 - **Родители без исходников** (базовые классы из jar) не сканируются: их поля не попадают в инвентарь.
 - **Shadow DOM** собирается инспектором (`shadowCss`), но в отчёте покрытия поля с `shadowCss` пока не сопоставляются. **iframe** не поддерживается.
-- **Элементы, появившиеся после навигации** (модалки, SPA без смены URL), учитываются в покрытии, только когда тест их коснулся.
+- **Элементы, появившиеся после навигации** (модалки, SPA без смены URL) в режиме по умолчанию учитываются, только когда тест их коснулся; с `scan-on: EVERY_ACTION` — сразу после действия, которое их показало.
+- **Накладные расходы:** ~3 мс на команду Selenide (одно обращение к браузеру). На синтетической локальной странице это ~22% времени прогона (`OverheadBenchmark` в `ui-coverage-example-plain`); на реальном приложении, где шаг теста длится сотни миллисекунд, — единицы процентов.
 - **Allure-attachment** — запланирован.

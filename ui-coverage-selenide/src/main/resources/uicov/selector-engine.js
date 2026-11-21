@@ -496,6 +496,28 @@
     // ── description ──────────────────────────────────────────────────────────
 
     /**
+     * Only what ElementKeyResolver needs — no layout, geometry or container lookups.
+     * Used on the hot path of coverage (every interaction, every navigation scan).
+     */
+    function describeKey(el) {
+        // a select's text is the concatenation of its options — useless (and unstable) as a key
+        var t = tagOf(el);
+        var text = t === "select" || t === "datalist" ? "" : humanSpace(el.innerText || el.textContent || "");
+        if (text.length > MAX_TEXT) text = text.substring(0, MAX_TEXT);
+        var ta = testIdAttr(el);
+        return {
+            tag: tagOf(el),
+            testid: ta ? attr(el, ta) : "",
+            id: el.id || "",
+            name: attr(el, "name"),
+            ariaLabel: attr(el, "aria-label"),
+            type: attr(el, "type"),
+            text: text,
+            cssPath: cssPath(el)
+        };
+    }
+
+    /**
      * Flat descriptor. String keys tag/testid/id/name/ariaLabel/text/cssPath/type are
      * the contract with ElementKeyResolver — keep them stable.
      */
@@ -613,7 +635,9 @@
                 if (ownerIds.length) { ids = ownerIds; target = owner; }
             }
         }
-        return { element: describe(target), locators: ids };
+        // element: only needed (as a key) when no PageObject locator matched
+        // url: lets the caller notice SPA route changes without an extra getCurrentUrl() round-trip
+        return { element: ids.length ? null : describeKey(target), locators: ids, url: location.href };
     }
 
     function matchIds(el, locators) {
@@ -633,6 +657,8 @@
      */
     function scan(opts) {
         opts = opts || {};
+        if (opts.trackChanges) watchChanges();
+        window.__uicovDirty = false;
         var selector = opts.selector || DEFAULT_ELEMENT_SELECTOR;
         var ignore = opts.ignore || [];
         var nodes = [];
@@ -647,8 +673,16 @@
             if (ignore.length && matchesAny(el, ignore)) continue;
             var visible = isVisible(el);
             if (!visible && !opts.includeHidden) continue;
-            var d = describe(el);
-            d.locators = matched.byNode.get(el) || [];
+            var ids = matched.byNode.get(el) || [];
+            var d;
+            if (opts.light) {
+                // coverage: a declared element is represented by its PageObject entry — no description needed
+                d = ids.length ? { tag: tagOf(el) } : describeKey(el);
+                d.visible = visible;
+            } else {
+                d = describe(el);
+            }
+            d.locators = ids;
             if (opts.withSelectors) d.selectors = suggest(el);
             elements.push(d);
         }
@@ -657,7 +691,25 @@
         var modals = document.querySelectorAll(MODAL_SELECTOR);
         for (var k = 0; k < modals.length; k++) containers.push(describeContainer(modals[k]));
 
-        return { elements: elements, containers: containers, locators: matched.results };
+        return { elements: elements, containers: containers, locators: matched.results, url: location.href };
+    }
+
+    // ── change tracking (scan-on: EVERY_ACTION) ──────────────────────────────
+
+    /** Flag DOM changes that can reveal or hide elements; idempotent per document. */
+    function watchChanges() {
+        if (window.__uicovDirtyObserver) return;
+        window.__uicovDirtyObserver = new MutationObserver(function () { window.__uicovDirty = true; });
+        window.__uicovDirtyObserver.observe(document.documentElement, {
+            childList: true, subtree: true, attributes: true,
+            attributeFilter: ["class", "style", "hidden", "aria-hidden", "open"]
+        });
+    }
+
+    /** {@link scan} only if the DOM changed since the last scan; otherwise null. One cheap round-trip. */
+    function scanIfChanged(opts) {
+        if (window.__uicovDirtyObserver && !window.__uicovDirty) return null;
+        return scan(opts);
     }
 
     // ── observation (inspector) ──────────────────────────────────────────────
@@ -725,6 +777,7 @@
         suggest: suggest,
         describe: describe,
         scan: scan,
+        scanIfChanged: scanIfChanged,
         locate: locate,
         matchLocators: function (locators) { return matchLocators(locators).results; },
         resolve: resolve,

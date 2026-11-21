@@ -35,6 +35,7 @@
                             <argLine>-Dui-coverage.run-id=${coverage.runId}</argLine>
                             <excludes>
                                 <exclude>**/MergedReportCheck.java</exclude>
+                                <exclude>**/OverheadBenchmark.java</exclude>
                             </excludes>
                         </configuration>
                     </execution>
