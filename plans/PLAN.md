@@ -1,20 +1,20 @@
 # План развития UiAssistantForAQA
 
-## Текущее состояние (MVP готов)
+## Текущее состояние
 
 Библиотека покрытия UI автотестами для Selenide + TestNG (Spring Boot starter):
 - знаменатель = PageObject-скан (JavaParser, `@Page`/`@UiElement`/`@Fragment`) + DOM-скан (`uicov/selector-engine.js`);
-- числитель = `CoverageWebDriverListener` (VISITED / INTERACTED / VERIFIED);
-- статусы COVERED / UNCOVERED_DECLARED / GHOST / NEVER_IN_DOM;
+- поля PageObject находятся в браузере их собственными локаторами (любые селекторы, цепочки, `By`-хелперы);
+- числитель = `CoverageWebDriverListener` + намерение команды Selenide (VISITED / INTERACTED / VERIFIED);
+- статусы COVERED / UNCOVERED_DECLARED / NEVER_IN_DOM / GHOST / OBSERVED;
 - отчёты JSON + HTML, пороги, нормализация URL.
 
 Использование и конфигурация — в `README.md`.
 
-### Известные проблемы MVP
-- **Ключи PO и DOM совпадают только для `#id` и `data-testid`.** `$(".order-item")`, `[name=email]`,
-  `[data-qa=x]`, `button#foo`, XPath → элемент одновременно UNCOVERED_DECLARED и GHOST.
-- Без Spring-контекста нет ни слушателя, ни отчёта.
-- Нет JUnit 5, нет склейки параллельных форков.
+### Открытые проблемы
+- Без Spring-контекста нет ни слушателя, ни отчёта (шаг 4.2).
+- Нет JUnit 5, нет склейки параллельных форков (шаги 4.3, 4.4).
+- Элементы, появившиеся после навигации (модалки, SPA), не попадают в DOM-скан, пока их не тронули (шаг 4.1).
 
 ---
 
@@ -24,7 +24,7 @@
 |---|---|---|---|
 | 0 ✅ | Гигиена проекта | 0.5 дня | git + CI |
 | 1 ✅ | Общий движок селекторов (`selector-engine.js`) | 2–3 дня | фундамент для шагов 2 и 3 |
-| 2 | Корректное сопоставление PO ↔ DOM | ~1 нед | честный отчёт на любых селекторах |
+| 2 ✅ | Корректное сопоставление PO ↔ DOM | ~1 нед | честный отчёт на любых селекторах |
 | 3 | Инспектор + генерация PageObject | ~1 нед | связка «сгенерировал PO → видишь покрытие» → **v0.2** |
 | 4 | Остаток ядра: производительность, без Spring, JUnit 5, форки | ~1–1.5 нед | применимо на любом проекте → **v0.3** |
 | 5 | Ключевые фичи: визуальный отчёт, тест↔элемент, diff, Allure | 3–4 нед | **v1.0-кандидат** |
@@ -78,34 +78,57 @@ Java-фасад `ru.negorkin.uicoverage.selenide.engine.SelectorEngine`
 
 ---
 
-## Шаг 2. Корректное сопоставление PO ↔ DOM
+## Шаг 2. Корректное сопоставление PO ↔ DOM — ✅ готово
 
-### 2.1 Новая модель идентичности
-- Идентичность PO-элемента = `declaredIn` (`ru.example.OrderPage#submitButton`), селектор — атрибут.
-- `PageObjectRegistry`: `PageKey → List<PoElement>` (+ все `@Fragment` для любой страницы).
+### 2.1 Локаторы PageObject и реестр
+- `PoLocator` (core): цепочка шагов CSS / XPATH / INDEX с семантикой Selenide
+  (`$` — первый матч, `$$` — все, `.get(n)/.first()/.last()` — индекс).
+- `SelenideLocatorParser`: `$`, `$$`, `$x`, `$$x`, `element(s)`, `Selenide.$`, цепочки `.$/.$$/.find/.findAll/.$x/.$$x`,
+  `.first/.last/.get(n)`, `.as()`; `byText`, `withText`, `byTagAndText`, `withTagAndText`, `byAttribute`, `byId`,
+  `byName`, `byClassName`, `byCssSelector`, `byXpath`, `byTitle`, `byValue`, `byTagName`, `byLinkText`,
+  `byPartialLinkText`, `By.*`; `@FindBy` (css, id, xpath, name, className, tagName, linkText, partialLinkText).
+  Константы, конкатенация, `parent()/closest()` → `dynamic`.
+- `PageObjectRegistry`: `PageKey → List<PageObjectElement>`; для живой страницы — её поля + все `@Fragment`.
+- **Отклонение от плана:** ключ инвентаря остался `(PageKey, Selector)` (селектор = литерал локатора,
+  для цепочки — `a >> b`), а не `declaredIn`. Корректность обеспечивает сопоставление в браузере,
+  а модель отчёта и тесты ядра не пришлось ломать.
 
 ### 2.2 Сопоставление в браузере
-- DOM-скан передаёт в браузер PO-селекторы текущей страницы; `selector-engine` находит узлы
-  и помечает их маркером (`WeakMap` узел → PO-id).
-- DOM-узел, совпавший с PO-селектором, мержится в PO-запись (`origins += DOM_SCAN`),
-  отдельная DOM-запись не создаётся.
-- При взаимодействии: маркер / `el.matches(poSelector)` → PO-ключ; иначе `ElementKeyResolver` → GHOST.
-- `$$` — одна PO-запись, в отчёте «тронуто N из M».
-- Цепочки `$(".form").$("button")`, `byText`/`withText`: JavaParser-сканер собирает список шагов,
-  движок выполняет их последовательно. Неподдерживаемое → `selectorResolution: dynamic`.
+- `selector-engine.js`: `locate(steps)`, `matchLocators`, `resolve(el, locators)`.
+- DOM-скан: отрисованное поле PO → `DOM_SCAN` на его собственной записи; интерактивные элементы,
+  покрытые хоть одним локатором PO, не создают отдельных DOM-записей.
+- Касание: элемент засчитывается **всем** полям, которые на него указывают (`$$(".buy")` и
+  `$$(".buy").get(1)`); если ни одному — ключ по атрибутам → GHOST.
+- `<option>` без собственного локатора засчитывается своему `<select>`.
 
-### 2.3 `SelenideLogger` как основной источник событий
-- `SelenideCoverageListener implements LogEventListener` — исходный селектор + команда
-  без похода в браузер.
-- `click/setValue/selectOption/press*/hover` → INTERACTED; `should*/getText/getValue/is*/exists` → VERIFIED.
-- `WebDriverListener` — fallback для чистого Selenium; дедупликация (thread, element, command).
+### 2.3 Намерение команды Selenide
+- `SelenideCoverageListener` (per-thread `SelenideLogger`) + `SelenideCommandContext`: стек команд,
+  классификация `click/setValue/selectOption/press*/hover/...` → INTERACTED,
+  `should*/getText/val()/is*/exists/...` → VERIFIED, `scrollTo/highlight/...` → не считается,
+  пользовательские шаги прозрачны.
+- **Найден и исправлен баг MVP:** любой клик через Selenide записывался как VERIFIED
+  (Selenide вызывает `isDisplayed()` перед кликом).
+- Дедупликация: элемент считается один раз за команду (поллинг `should*`).
+- Команды, которые Selenide выполняет через JS мимо слушателя (`selectOption`, `getText` у `<select>`):
+  засчитывается последний найденный в команде элемент (`afterFindElement`).
+- Вне команд Selenide (чистый Selenium) — классификация по методу WebDriver;
+  `getDomAttribute/getDomProperty` ловятся через `beforeAnyWebElementCall`.
 
-### 2.4 Отдельный origin для касаний
-`markTouched` для неизвестного ключа сейчас ставит `DOM_SCAN`, даже если скан элемент не видел →
-ввести `Origin.INTERACTION`.
+### 2.4 Статусы
+- `Origin.INTERACTION`: касание больше не выдаёт себя за DOM-скан.
+- Новый статус `OBSERVED` (только DOM, не задекларирован, не тронут) — раньше такие элементы
+  ошибочно получали `COVERED`.
+- В отчёте: `locator` (как написано в PO) и `collection`.
 
-**Готово:** интеграционный тест на `demo.html` с селекторами класс / `[name]` / `[data-qa]` /
-`tag#id` / XPath / `byText` / цепочка / `$$` → корректные статусы, 0 ложных GHOST.
+### Тесты
+- `SelenideLocatorParserTest` (32), `SelenideCommandContextTest` (19), `SelectorEngineTest` (25, из них 4 на локаторы).
+- `CatalogCoverageTest` (example): класс, `[name]`, `[data-qa]`, `tag#id`, цепочка, `$$`, `.get(1)`, `$x`,
+  `byText`, `selectOption`, never-rendered → все статусы верны, ровно 1 GHOST (реально неучтённая кнопка).
+- `DemoCoverageTest`: клик = INTERACTED, чтение = VERIFIED, 6/10 тронуто.
+
+### Осталось (перенесено)
+- `$$` — «тронуто N из M» → шаг 5.1 (визуальный отчёт).
+- `@Fragment` покрыт кодом (`forPage` + `GLOBAL`), но без интеграционного теста → шаг 3 (инспектор генерирует фрагменты).
 
 ---
 

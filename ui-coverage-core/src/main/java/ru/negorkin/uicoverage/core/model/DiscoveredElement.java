@@ -14,6 +14,8 @@ public final class DiscoveredElement {
     private final String   declaredIn;
     /** "static" or "dynamic" (computed selector, not extractable). */
     private final String   selectorResolution;
+    /** Browser-side locator for PAGE_OBJECT elements; null otherwise or when dynamic. */
+    private final PoLocator locator;
 
     private DiscoveredElement(Builder b) {
         this.pageKey            = b.pageKey;
@@ -22,6 +24,7 @@ public final class DiscoveredElement {
         this.origin             = b.origin;
         this.declaredIn         = b.declaredIn;
         this.selectorResolution = b.selectorResolution;
+        this.locator            = b.locator;
     }
 
     public PageKey  getPageKey()            { return pageKey; }
@@ -30,6 +33,7 @@ public final class DiscoveredElement {
     public Origin   getOrigin()             { return origin; }
     public String   getDeclaredIn()         { return declaredIn; }
     public String   getSelectorResolution() { return selectorResolution; }
+    public PoLocator getLocator()           { return locator; }
 
     public ElementKey toElementKey() {
         return new ElementKey(pageKey, selector);
@@ -48,6 +52,7 @@ public final class DiscoveredElement {
         private String displayName        = "";
         private String declaredIn         = null;
         private String selectorResolution = "static";
+        private PoLocator locator         = null;
 
         private Builder(PageKey pageKey, Selector selector, Origin origin) {
             this.pageKey   = pageKey;
@@ -58,6 +63,7 @@ public final class DiscoveredElement {
         public Builder displayName(String v)        { this.displayName = v; return this; }
         public Builder declaredIn(String v)         { this.declaredIn  = v; return this; }
         public Builder selectorResolution(String v) { this.selectorResolution = v; return this; }
+        public Builder locator(PoLocator v)         { this.locator = v; return this; }
 
         public DiscoveredElement build() {
             return new DiscoveredElement(this);

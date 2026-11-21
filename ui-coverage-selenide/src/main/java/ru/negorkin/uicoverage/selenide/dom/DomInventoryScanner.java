@@ -6,18 +6,30 @@ import org.openqa.selenium.WebElement;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import ru.negorkin.uicoverage.core.inventory.CoverageInventory;
+import ru.negorkin.uicoverage.core.inventory.PageObjectRegistry;
 import ru.negorkin.uicoverage.core.model.*;
 import ru.negorkin.uicoverage.core.normalize.ElementKeyResolver;
 import ru.negorkin.uicoverage.selenide.engine.ElementInfo;
+import ru.negorkin.uicoverage.selenide.engine.LocatorMatch;
 import ru.negorkin.uicoverage.selenide.engine.ScanOptions;
+import ru.negorkin.uicoverage.selenide.engine.ScanResult;
 import ru.negorkin.uicoverage.selenide.engine.SelectorEngine;
 
-import java.util.List;
-import java.util.Map;
+import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * Discovers interactive elements on the current page via {@link SelectorEngine}
- * and merges them into {@link CoverageInventory}.
+ * Connects live pages to the inventory via {@link SelectorEngine}.
+ *
+ * <p>PageObject fields are located <b>in the browser</b> with their own locators
+ * ({@link PageObjectRegistry}), so any selector kind matches — classes, attributes, XPath,
+ * {@code byText}, chains — not only {@code #id} / {@code data-testid}:</p>
+ * <ul>
+ *   <li>DOM scan: a rendered PageObject field gets {@link Origin#DOM_SCAN} on its own entry;
+ *       interactive elements not covered by any PageObject locator become DOM-only entries.</li>
+ *   <li>Interaction: the touched element is attributed to every PageObject field pointing to it;
+ *       only if none does, it is keyed by its attributes (→ GHOST).</li>
+ * </ul>
  */
 public class DomInventoryScanner {
 
@@ -29,23 +41,27 @@ public class DomInventoryScanner {
     private final CoverageInventory  inventory;
     private final ElementKeyResolver resolver;
     private final SelectorEngine     engine;
+    private final PageObjectRegistry registry;
     private final ScanOptions        options;
+    private final Set<String>        reportedInvalid = ConcurrentHashMap.newKeySet();
 
     public DomInventoryScanner(CoverageInventory inventory,
                                ElementKeyResolver resolver,
                                String elementSelector,
                                List<String> ignoreSelectors) {
-        this(inventory, resolver, elementSelector, ignoreSelectors, new SelectorEngine());
+        this(inventory, resolver, elementSelector, ignoreSelectors, new SelectorEngine(), new PageObjectRegistry());
     }
 
     public DomInventoryScanner(CoverageInventory inventory,
                                ElementKeyResolver resolver,
                                String elementSelector,
                                List<String> ignoreSelectors,
-                               SelectorEngine engine) {
+                               SelectorEngine engine,
+                               PageObjectRegistry registry) {
         this.inventory = inventory;
         this.resolver  = resolver;
         this.engine    = engine;
+        this.registry  = registry != null ? registry : new PageObjectRegistry();
         this.options   = ScanOptions.coverage(
                 elementSelector != null && !elementSelector.isBlank() ? elementSelector : DEFAULT_ELEMENT_SELECTOR,
                 ignoreSelectors);
@@ -56,23 +72,37 @@ public class DomInventoryScanner {
     }
 
     /**
-     * Execute the DOM scan for the given page.
-     * Called from {@link ru.negorkin.uicoverage.selenide.listener.CoverageWebDriverListener}
-     * after each navigation.
+     * Scan the current page: mark rendered PageObject fields, collect undeclared interactive elements.
+     * Called from {@link ru.negorkin.uicoverage.selenide.listener.CoverageWebDriverListener} after navigation.
      */
     public void scan(WebDriver driver, PageKey pageKey) {
         if (!(driver instanceof JavascriptExecutor)) return;
         try {
-            for (ElementInfo info : engine.scan(driver, options).elements()) {
+            Indexed po = index(pageKey);
+            ScanResult result = engine.scan(driver, options.withLocators(po.locators()));
+
+            result.locators().forEach((id, match) -> {
+                PageObjectElement field = po.byId().get(id);
+                if (field == null) return;
+                if (match.isInvalid()) {
+                    warnInvalid(field);
+                } else if (match.isRendered()) {
+                    inventory.merge(DiscoveredElement.builder(field.page(), field.key().getSelector(), Origin.DOM_SCAN)
+                            .displayName(field.displayName())
+                            .build(), Origin.DOM_SCAN);
+                }
+            });
+
+            for (ElementInfo info : result.elements()) {
+                if (!info.locatorIds().isEmpty()) continue;   // represented by its PageObject entry
                 Map<String, String> attrs = info.attributes();
                 ElementKey key = resolver.fromAttributes(pageKey, attrs);
                 String displayName = firstNonBlank(
                         attrs.get("id"), attrs.get("ariaLabel"), attrs.get("text"),
                         attrs.get("testid"), attrs.get("tag"));
-                DiscoveredElement el = DiscoveredElement.builder(pageKey, key.getSelector(), Origin.DOM_SCAN)
+                inventory.merge(DiscoveredElement.builder(pageKey, key.getSelector(), Origin.DOM_SCAN)
                         .displayName(displayName != null ? displayName : key.getSelector().getValue())
-                        .build();
-                inventory.merge(el, Origin.DOM_SCAN);
+                        .build(), Origin.DOM_SCAN);
             }
         } catch (Exception e) {
             LOG.warn("[UiCoverage] DOM inventory scan failed for {}: {}", pageKey, e.getMessage());
@@ -80,23 +110,55 @@ public class DomInventoryScanner {
     }
 
     /**
-     * Resolve the {@link ElementKey} for a specific {@link WebElement} during an interaction.
-     * Uses the same engine as the full-page scan, so keys are consistent.
+     * Inventory keys for an element a test is interacting with: every PageObject field that
+     * locates it, or — if none — a single attribute-based key (a GHOST candidate).
      */
-    public ElementKey resolveElement(WebDriver driver, PageKey pageKey, WebElement element) {
+    public List<ElementKey> resolveElements(WebDriver driver, PageKey pageKey, WebElement element) {
         if (!(driver instanceof JavascriptExecutor)) {
-            return resolver.fromAttributes(pageKey, Map.of());
+            return List.of(resolver.fromAttributes(pageKey, Map.of()));
         }
         try {
-            ElementInfo info = engine.describe(driver, element);
-            if (info != null) {
-                return resolver.fromAttributes(pageKey, info.attributes());
+            Indexed po = index(pageKey);
+            SelectorEngine.Resolution r = engine.resolve(driver, element, po.locators());
+            if (!r.locatorIds().isEmpty()) {
+                LinkedHashSet<ElementKey> keys = new LinkedHashSet<>();
+                for (String id : r.locatorIds()) {
+                    PageObjectElement field = po.byId().get(id);
+                    if (field != null) keys.add(field.key());
+                }
+                return List.copyOf(keys);
             }
-            LOG.warn("[UiCoverage] resolveElement: engine returned no description");
+            if (r.element() != null) {
+                return List.of(resolver.fromAttributes(pageKey, r.element().attributes()));
+            }
+            LOG.warn("[UiCoverage] resolveElements: engine returned no description");
         } catch (Exception e) {
-            LOG.warn("[UiCoverage] Could not resolve element key via JS: {}", e.toString());
+            LOG.warn("[UiCoverage] Could not resolve element via JS: {}", e.toString());
         }
-        return new ElementKey(pageKey, Selector.fromString("unknown"));
+        return List.of(new ElementKey(pageKey, Selector.fromString("unknown")));
+    }
+
+    // ── helpers ───────────────────────────────────────────────────────────────
+
+    /** PageObject fields relevant to a page, with string ids for the browser round-trip. */
+    private record Indexed(Map<String, PoLocator> locators, Map<String, PageObjectElement> byId) {}
+
+    private Indexed index(PageKey page) {
+        List<PageObjectElement> fields = registry.forPage(page);
+        Map<String, PoLocator> locators = new LinkedHashMap<>();
+        Map<String, PageObjectElement> byId = new HashMap<>();
+        for (int i = 0; i < fields.size(); i++) {
+            String id = Integer.toString(i);
+            locators.put(id, fields.get(i).locator());
+            byId.put(id, fields.get(i));
+        }
+        return new Indexed(locators, byId);
+    }
+
+    private void warnInvalid(PageObjectElement field) {
+        if (reportedInvalid.add(field.declaredIn() + "|" + field.locator())) {
+            LOG.warn("[UiCoverage] Locator of {} is invalid in the browser: {}", field.declaredIn(), field.locator());
+        }
     }
 
     private static String firstNonBlank(String... vals) {

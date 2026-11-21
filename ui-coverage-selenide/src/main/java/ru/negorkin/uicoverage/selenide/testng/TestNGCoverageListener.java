@@ -8,6 +8,8 @@ import ru.negorkin.uicoverage.core.inventory.CoverageInventory;
 import ru.negorkin.uicoverage.core.inventory.CoverageRecorder;
 import ru.negorkin.uicoverage.core.report.*;
 import ru.negorkin.uicoverage.selenide.listener.CoverageWebDriverListener;
+import ru.negorkin.uicoverage.selenide.listener.SelenideCommandContext;
+import ru.negorkin.uicoverage.selenide.listener.SelenideCoverageListener;
 
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.slf4j.Logger;
@@ -32,6 +34,7 @@ public class TestNGCoverageListener implements ISuiteListener, ITestListener {
     @Override
     public void onStart(ISuite suite) {
         // Spring context is typically not yet created here — registration happens lazily.
+        SelenideCoverageListener.register();
         ensureRegistered();
     }
 
@@ -80,17 +83,25 @@ public class TestNGCoverageListener implements ISuiteListener, ITestListener {
 
     @Override
     public void onTestStart(ITestResult result) {
+        // Selenide log listeners are per thread: register on every test thread (idempotent).
+        SelenideCoverageListener.register();
+        SelenideCommandContext.reset();
         ensureRegistered();
         CoverageRecorder.setCurrentTest(
                 result.getTestClass().getName() + "#" + result.getMethod().getMethodName());
     }
 
     @Override
-    public void onTestSuccess(ITestResult result) { CoverageRecorder.clearCurrentTest(); }
+    public void onTestSuccess(ITestResult result) { finishTest(); }
     @Override
-    public void onTestFailure(ITestResult result) { CoverageRecorder.clearCurrentTest(); }
+    public void onTestFailure(ITestResult result) { finishTest(); }
     @Override
-    public void onTestSkipped(ITestResult result) { CoverageRecorder.clearCurrentTest(); }
+    public void onTestSkipped(ITestResult result) { finishTest(); }
+
+    private static void finishTest() {
+        CoverageRecorder.clearCurrentTest();
+        SelenideCommandContext.reset();
+    }
 
     // ── lazy registration with recovery ──────────────────────────────────────
 
@@ -105,6 +116,7 @@ public class TestNGCoverageListener implements ISuiteListener, ITestListener {
         }
 
         WebDriverRunner.addListener(wdListener);
+        SelenideCommandContext.onCommandEnd(wdListener::commandFinished);
         LOG.info("[UiCoverage] WebDriverListener registered via WebDriverRunner.");
         registered.set(true);
     }

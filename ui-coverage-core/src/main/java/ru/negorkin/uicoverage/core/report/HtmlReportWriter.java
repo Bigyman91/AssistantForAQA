@@ -47,7 +47,7 @@ public class HtmlReportWriter {
 
         String uncoveredRows = r.getPages().stream()
                 .flatMap(p -> p.getElements().stream()
-                        .filter(e -> !"COVERED".equals(e.getState()))
+                        .filter(e -> !"COVERED".equals(e.getState()) && !"OBSERVED".equals(e.getState()))
                         .map(e -> renderUncoveredRow(p.getPageKey(), e)))
                 .collect(Collectors.joining("\n"));
 
@@ -85,7 +85,7 @@ public class HtmlReportWriter {
         return "<tr>"
                 + "<td>" + esc(pageKey) + "</td>"
                 + "<td>" + esc(e.getDisplayName()) + "</td>"
-                + "<td><code>" + esc(e.getSelectorCanonical()) + "</code></td>"
+                + "<td><code>" + esc(e.getLocator() != null ? e.getLocator() : e.getSelectorCanonical()) + "</code></td>"
                 + "<td>" + esc(e.getState()) + "</td>"
                 + "<td>" + esc(e.getSelectorResolution()) + "</td>"
                 + "</tr>";

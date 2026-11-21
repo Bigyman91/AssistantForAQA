@@ -1,5 +1,6 @@
 package ru.negorkin.uicoverage.selenide.engine;
 
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -12,13 +13,15 @@ import java.util.Map;
  * @param rect       page coordinates
  * @param container  nearest container (modal, form, ...), or null
  * @param selectors  generated selectors; null unless requested ({@link ScanOptions#withSelectors()})
+ * @param locatorIds ids of requested PageObject locators ({@link ScanOptions#locators()}) matching this element
  */
 public record ElementInfo(Map<String, String> attributes,
                           boolean visible,
                           boolean inShadow,
                           Rect rect,
                           ContainerInfo container,
-                          SelectorSuggestion selectors) {
+                          SelectorSuggestion selectors,
+                          List<String> locatorIds) {
 
     public record Rect(int x, int y, int width, int height) {
         static Rect from(Object raw) {
@@ -48,6 +51,7 @@ public record ElementInfo(Map<String, String> attributes,
                 JsValues.bool(m.get("inShadow")),
                 Rect.from(m.get("rect")),
                 ContainerInfo.from(m.get("container")),
-                SelectorSuggestion.from(m.get("selectors")));
+                SelectorSuggestion.from(m.get("selectors")),
+                JsValues.strings(m.get("locators")));
     }
 }

@@ -50,20 +50,24 @@ public class CoverageInventory {
             if ("dynamic".equals(element.getSelectorResolution())) {
                 entry.setSelectorResolution("dynamic");
             }
+            if (element.getLocator() != null) {
+                entry.setLocator(element.getLocator().display());
+                entry.setCollection(element.getLocator().isCollection());
+            }
             return entry;
         });
     }
 
     /**
      * Record a test interaction with the element identified by {@code key}.
-     * If the key is not in the inventory yet (ghost from DOM), creates a DOM-origin entry.
+     * If the key is not in the inventory yet (ghost), creates an entry with {@link Origin#INTERACTION}.
      */
     public void markTouched(ElementKey key, InteractionType type) {
         entries.compute(key, (k, existing) -> {
             CoverageEntry entry = existing != null
                     ? existing
                     : new CoverageEntry(k, k.getSelector().getValue());
-            entry.addOrigin(Origin.DOM_SCAN);
+            entry.addOrigin(Origin.INTERACTION);
             entry.markTouched(type);
             return entry;
         });

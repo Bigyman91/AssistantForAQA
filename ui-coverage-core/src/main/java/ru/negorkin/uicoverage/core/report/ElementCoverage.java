@@ -18,7 +18,9 @@ public final class ElementCoverage {
     private final int         interactionCount;
     private final String      declaredIn;
     private final String      selectorResolution; // "static" | "dynamic"
-    private final String      state;              // COVERED | UNCOVERED_DECLARED | GHOST | NEVER_IN_DOM
+    private final String      state;              // COVERED | UNCOVERED_DECLARED | NEVER_IN_DOM | GHOST | OBSERVED
+    private final String      locator;            // PageObject locator as written: ".form >> button"
+    private final boolean     collection;
 
     public ElementCoverage(CoverageEntry e) {
         this.selectorCanonical  = e.getKey().getSelector().getCanonical();
@@ -31,13 +33,22 @@ public final class ElementCoverage {
         this.declaredIn         = e.getDeclaredIn();
         this.selectorResolution = e.getSelectorResolution();
         this.state              = resolveState(e);
+        this.locator            = e.getLocator();
+        this.collection         = e.isCollection();
     }
 
+    /**
+     * COVERED — declared and touched; UNCOVERED_DECLARED — declared, rendered, not touched;
+     * NEVER_IN_DOM — declared, never rendered; GHOST — touched but not declared;
+     * OBSERVED — only seen by the DOM scan, neither declared nor touched.
+     */
     private static String resolveState(CoverageEntry e) {
-        if (e.isGhost())             return "GHOST";
-        if (e.isNeverInDom())        return "NEVER_IN_DOM";
-        if (e.isUncoveredDeclared()) return "UNCOVERED_DECLARED";
-        return "COVERED";
+        if (e.isInPageObject()) {
+            if (e.isTouched())   return "COVERED";
+            if (e.isNeverInDom()) return "NEVER_IN_DOM";
+            return "UNCOVERED_DECLARED";
+        }
+        return e.isTouched() ? "GHOST" : "OBSERVED";
     }
 
     public String      getSelectorCanonical()  { return selectorCanonical; }
@@ -50,4 +61,6 @@ public final class ElementCoverage {
     public String      getDeclaredIn()         { return declaredIn; }
     public String      getSelectorResolution() { return selectorResolution; }
     public String      getState()              { return state; }
+    public String      getLocator()            { return locator; }
+    public boolean     isCollection()          { return collection; }
 }

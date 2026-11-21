@@ -8,7 +8,10 @@ import org.openqa.selenium.WrapsElement;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
+import ru.negorkin.uicoverage.core.model.PoLocator;
+
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 
 /**
@@ -64,6 +67,30 @@ public class SelectorEngine {
     public boolean pointsTo(WebDriver driver, String selector, WebElement element) {
         return JsValues.bool(call(driver, "pointsTo(arguments[0], arguments[1])", selector, unwrap(element)));
     }
+
+    /**
+     * Describe {@code element} and report which of the given PageObject locators point to it,
+     * in a single browser round-trip.
+     */
+    public Resolution resolve(WebDriver driver, WebElement element, Map<String, PoLocator> locators) {
+        Object raw = call(driver, "resolve(arguments[0], arguments[1])",
+                unwrap(element), JsValues.locators(locators));
+        if (!(raw instanceof Map<?, ?> m)) return new Resolution(null, List.of());
+        return new Resolution(ElementInfo.from(m.get("element")), JsValues.strings(m.get("locators")));
+    }
+
+    /** Evaluate PageObject locators on the current page. */
+    public Map<String, LocatorMatch> matchLocators(WebDriver driver, Map<String, PoLocator> locators) {
+        return ScanResult.locatorMatches(call(driver, "matchLocators(arguments[0])", JsValues.locators(locators)));
+    }
+
+    /**
+     * Result of {@link #resolve}.
+     *
+     * @param element    description of the element (or of its {@code <select>} for an option)
+     * @param locatorIds ids of the locators pointing to it; empty → not declared in any PageObject
+     */
+    public record Resolution(ElementInfo element, List<String> locatorIds) {}
 
     // ── plumbing ──────────────────────────────────────────────────────────────
 

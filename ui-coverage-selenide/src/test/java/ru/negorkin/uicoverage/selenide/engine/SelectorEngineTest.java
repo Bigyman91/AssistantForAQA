@@ -12,7 +12,12 @@ import org.testng.annotations.BeforeClass;
 import org.testng.annotations.BeforeMethod;
 import org.testng.annotations.Test;
 
+import ru.negorkin.uicoverage.core.model.PoLocator;
+import ru.negorkin.uicoverage.core.model.PoLocator.Step;
+
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -224,6 +229,68 @@ public class SelectorEngineTest {
             assertThat(byXpath.get(0)).as("css and xpath point to one element: %s | %s", css, xpath)
                     .isEqualTo(byCss.get(0));
         }
+    }
+
+    // ── PageObject locators ───────────────────────────────────────────────────
+
+    private static PoLocator css(String s)   { return PoLocator.of(Step.css(s, true)); }
+    private static PoLocator xpath(String s) { return PoLocator.of(Step.xpath(s, true)); }
+
+    @Test
+    public void locatorsFollowSelenideSemantics() {
+        Map<String, PoLocator> locators = new LinkedHashMap<>();
+        locators.put("firstOnly", css("tr button"));                                      // $ → first only
+        locators.put("all",       PoLocator.of(Step.css("tr button", false)));            // $$ → all
+        locators.put("indexed",   PoLocator.of(Step.css("tr", false), Step.index(-1)));   // $$("tr").last()
+        locators.put("chain",     PoLocator.of(Step.css("section", true), Step.css("button", true)));
+        locators.put("byText",    xpath(".//*[text()[normalize-space(.)='Отмена']]"));
+        locators.put("missing",   css(".does-not-exist"));
+        locators.put("invalid",   css("[[["));
+
+        Map<String, LocatorMatch> m = engine.matchLocators(driver(), locators);
+        assertThat(m.get("firstOnly")).isEqualTo(new LocatorMatch(1, 1));
+        assertThat(m.get("all")).isEqualTo(new LocatorMatch(2, 2));
+        assertThat(m.get("indexed")).isEqualTo(new LocatorMatch(1, 1));
+        assertThat(m.get("chain")).isEqualTo(new LocatorMatch(1, 1));
+        assertThat(m.get("byText")).isEqualTo(new LocatorMatch(1, 0));   // in the hidden modal
+        assertThat(m.get("missing").isPresent()).isFalse();
+        assertThat(m.get("invalid").isInvalid()).isTrue();
+    }
+
+    @Test
+    public void resolveReportsEveryLocatorPointingToElement() {
+        Map<String, PoLocator> locators = Map.of(
+                "first",  css("tr button"),
+                "all",    PoLocator.of(Step.css("tr button", false)),
+                "second", PoLocator.of(Step.css("tr button", false), Step.index(1)));
+
+        WebElement secondRowButton = driver().findElement(By.xpath("(//tr)[2]//button"));
+        SelectorEngine.Resolution r = engine.resolve(driver(), secondRowButton, locators);
+        assertThat(r.locatorIds()).containsExactlyInAnyOrder("all", "second");
+        assertThat(r.element().tag()).isEqualTo("button");
+
+        WebElement undeclared = driver().findElement(By.id("email"));
+        assertThat(engine.resolve(driver(), undeclared, locators).locatorIds()).isEmpty();
+    }
+
+    @Test
+    public void optionIsAttributedToItsSelect() {
+        WebElement option = driver().findElement(By.cssSelector("#sort option[value=name]"));
+        SelectorEngine.Resolution r = engine.resolve(driver(), option, Map.of("sort", css("select#sort")));
+        assertThat(r.locatorIds()).containsExactly("sort");
+        assertThat(r.element().tag()).isEqualTo("select");
+    }
+
+    @Test
+    public void scanMarksElementsCoveredByLocators() {
+        ScanOptions opts = ScanOptions.coverage(null, List.of())
+                .withLocators(Map.of("save", css("[data-testid=save-order]")));
+        ScanResult r = engine.scan(driver(), opts);
+        assertThat(r.locators().get("save")).isEqualTo(new LocatorMatch(1, 1));
+        assertThat(r.elements()).filteredOn(e -> e.attr("testid").equals("save-order"))
+                .singleElement().satisfies(e -> assertThat(e.locatorIds()).containsExactly("save"));
+        assertThat(r.elements()).filteredOn(e -> e.attr("id").equals("email"))
+                .singleElement().satisfies(e -> assertThat(e.locatorIds()).isEmpty());
     }
 
     // ── describe / count / install ────────────────────────────────────────────

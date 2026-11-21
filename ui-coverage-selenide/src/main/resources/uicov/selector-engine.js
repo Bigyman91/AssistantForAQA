@@ -129,19 +129,24 @@
 
     // ── querying ─────────────────────────────────────────────────────────────
 
+    function xpathAll(sel, root) {
+        var snap = document.evaluate(sel, root, null, XPathResult.ORDERED_NODE_SNAPSHOT_TYPE, null);
+        var out = [];
+        for (var i = 0; i < snap.snapshotLength; i++) {
+            var n = snap.snapshotItem(i);
+            if (n.nodeType === 1) out.push(n);
+        }
+        return out;
+    }
+
+    function cssAll(sel, root) {
+        return Array.prototype.slice.call(root.querySelectorAll(sel));
+    }
+
     /** All nodes matched by a CSS or XPath selector. Throws on an invalid selector. */
     function findAll(sel, root) {
         root = root || document;
-        if (isXPath(sel)) {
-            var snap = document.evaluate(sel, root, null, XPathResult.ORDERED_NODE_SNAPSHOT_TYPE, null);
-            var out = [];
-            for (var i = 0; i < snap.snapshotLength; i++) {
-                var n = snap.snapshotItem(i);
-                if (n.nodeType === 1) out.push(n);
-            }
-            return out;
-        }
-        return Array.prototype.slice.call(root.querySelectorAll(sel));
+        return isXPath(sel) ? xpathAll(sel, root) : cssAll(sel, root);
     }
 
     /** Number of matches, or -1 for an invalid selector. */
@@ -541,10 +546,88 @@
         }
     }
 
+    // ── PageObject locators ──────────────────────────────────────────────────
+
+    /**
+     * Evaluate a PageObject locator chain (Java: PoLocator) with Selenide semantics.
+     * steps: [{kind: "CSS"|"XPATH"|"INDEX", value, firstOnly}]
+     */
+    function locate(steps) {
+        var cur = [document];
+        for (var i = 0; i < steps.length && cur.length; i++) {
+            var s = steps[i];
+            if (s.kind === "INDEX") {
+                var n = parseInt(s.value, 10);
+                var pick = n < 0 ? cur[cur.length + n] : cur[n];
+                cur = pick ? [pick] : [];
+                continue;
+            }
+            var next = [], seen = new Set();
+            for (var r = 0; r < cur.length; r++) {
+                var found = s.kind === "XPATH" ? xpathAll(s.value, cur[r]) : cssAll(s.value, cur[r]);
+                if (s.firstOnly) found = found.slice(0, 1);
+                for (var f = 0; f < found.length; f++) {
+                    if (!seen.has(found[f])) { seen.add(found[f]); next.push(found[f]); }
+                }
+            }
+            cur = next;
+        }
+        return cur.filter(function (x) { return x.nodeType === 1; });
+    }
+
+    /**
+     * Evaluate many locators at once.
+     * locators: [{id, steps}] → {results: {id: {count, visible}}, byNode: Map<node, [id]>}
+     * count = -1 for a locator that failed (invalid selector).
+     */
+    function matchLocators(locators) {
+        var results = {}, byNode = new Map();
+        for (var i = 0; i < locators.length; i++) {
+            var l = locators[i], nodes;
+            try { nodes = locate(l.steps); } catch (e) { results[l.id] = { count: -1, visible: 0 }; continue; }
+            var visible = 0;
+            for (var k = 0; k < nodes.length; k++) {
+                if (isVisible(nodes[k])) visible++;
+                var ids = byNode.get(nodes[k]);
+                if (!ids) { ids = []; byNode.set(nodes[k], ids); }
+                ids.push(l.id);
+            }
+            results[l.id] = { count: nodes.length, visible: visible };
+        }
+        return { results: results, byNode: byNode };
+    }
+
+    /**
+     * Which locators point to {@code el}. An {@code <option>} with no own match is attributed
+     * to its {@code <select>} / {@code <datalist>} (Selenide's selectOption clicks options).
+     * Returns {element: describe(el), locators: [id]}.
+     */
+    function resolve(el, locators) {
+        var target = el, ids = matchIds(el, locators);
+        if (!ids.length && (tagOf(el) === "option" || tagOf(el) === "optgroup")) {
+            var owner = el.closest("select,datalist");
+            if (owner) {
+                var ownerIds = matchIds(owner, locators);
+                if (ownerIds.length) { ids = ownerIds; target = owner; }
+            }
+        }
+        return { element: describe(target), locators: ids };
+    }
+
+    function matchIds(el, locators) {
+        var ids = [];
+        for (var i = 0; i < (locators || []).length; i++) {
+            try { if (locate(locators[i].steps).indexOf(el) >= 0) ids.push(locators[i].id); } catch (e) { /* skip */ }
+        }
+        return ids;
+    }
+
     /**
      * Scan the document.
-     * opts: {selector, ignore: [], includeHidden: false, deep: false, withSelectors: false}
-     * Returns {elements: [describe(+selectors)], containers: [modal descriptors]}.
+     * opts: {selector, ignore: [], includeHidden: false, deep: false, withSelectors: false,
+     *        locators: [{id, steps}]}
+     * Returns {elements: [describe(+selectors, +locators)], containers: [modal descriptors],
+     *          locators: {id: {count, visible}}}.
      */
     function scan(opts) {
         opts = opts || {};
@@ -552,6 +635,8 @@
         var ignore = opts.ignore || [];
         var nodes = [];
         collect(document, selector, !!opts.deep, new Set(), nodes);
+
+        var matched = matchLocators(opts.locators || []);
 
         var elements = [];
         for (var i = 0; i < nodes.length; i++) {
@@ -561,6 +646,7 @@
             var visible = isVisible(el);
             if (!visible && !opts.includeHidden) continue;
             var d = describe(el);
+            d.locators = matched.byNode.get(el) || [];
             if (opts.withSelectors) d.selectors = suggest(el);
             elements.push(d);
         }
@@ -569,7 +655,7 @@
         var modals = document.querySelectorAll(MODAL_SELECTOR);
         for (var k = 0; k < modals.length; k++) containers.push(describeContainer(modals[k]));
 
-        return { elements: elements, containers: containers };
+        return { elements: elements, containers: containers, locators: matched.results };
     }
 
     window.__uicov = {
@@ -582,6 +668,9 @@
         suggest: suggest,
         describe: describe,
         scan: scan,
+        locate: locate,
+        matchLocators: function (locators) { return matchLocators(locators).results; },
+        resolve: resolve,
         isGeneratedId: isGeneratedId
     };
 })();

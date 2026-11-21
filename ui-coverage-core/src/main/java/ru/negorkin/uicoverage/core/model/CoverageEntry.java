@@ -22,6 +22,8 @@ public final class CoverageEntry {
     private volatile Instant lastTouched;
     private volatile String  selectorResolution = "static"; // "static" | "dynamic"
     private volatile String  declaredIn;  // "ru.example.OrderPage#submitButton"
+    private volatile String  locator;     // readable PageObject locator: ".form >> button"
+    private volatile boolean collection;  // declared as ElementsCollection ($$)
 
     public CoverageEntry(ElementKey key, String displayName) {
         this.key         = key;
@@ -35,7 +37,7 @@ public final class CoverageEntry {
         if (origin == Origin.PAGE_OBJECT && firstSeenPageObject == null) {
             firstSeenPageObject = Instant.now();
         }
-        if (origin == Origin.DOM_SCAN && firstSeenDom == null) {
+        if ((origin == Origin.DOM_SCAN || origin == Origin.INTERACTION) && firstSeenDom == null) {
             firstSeenDom = Instant.now();
         }
     }
@@ -61,7 +63,7 @@ public final class CoverageEntry {
 
     public ElementKey        getKey()              { return key; }
     public String            getDisplayName()      { return displayName; }
-    public Set<Origin>       getOrigins()          { return Set.copyOf(origins); }
+    public synchronized Set<Origin> getOrigins()   { return Set.copyOf(origins); }
     public boolean           isTouched()           { return touched; }
     public int               getInteractionCount() { return interactionCount.get(); }
     public InteractionType   getMaxInteraction()   { return maxInteraction; }
@@ -73,17 +75,24 @@ public final class CoverageEntry {
 
     public void setSelectorResolution(String r) { this.selectorResolution = r; }
     public void setDeclaredIn(String d)         { this.declaredIn = d; }
+    public String  getLocator()                 { return locator; }
+    public void    setLocator(String l)         { this.locator = l; }
+    public boolean isCollection()               { return collection; }
+    public void    setCollection(boolean c)     { this.collection = c; }
 
     // ── coverage state ───────────────────────────────────────────────────────
 
     public boolean isInPageObject() { return origins.contains(Origin.PAGE_OBJECT); }
-    public boolean isInDom()        { return origins.contains(Origin.DOM_SCAN); }
+    /** Seen rendered by a DOM scan, or touched by a test (so it was in the DOM). */
+    public synchronized boolean isInDom() {
+        return origins.contains(Origin.DOM_SCAN) || origins.contains(Origin.INTERACTION);
+    }
 
     /** PageObject declares element, but no test touched it. */
     public boolean isUncoveredDeclared() { return isInPageObject() && !touched; }
 
     /** Test touched it but no PageObject declares it. */
-    public boolean isGhost() { return !isInPageObject() && isInDom() && touched; }
+    public boolean isGhost() { return !isInPageObject() && touched; }
 
     /** PageObject declares it, but it never appeared in DOM during the run. */
     public boolean isNeverInDom() { return isInPageObject() && !isInDom(); }

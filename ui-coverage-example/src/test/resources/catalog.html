@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8"/>
+<title>Каталог</title>
+</head>
+<body>
+<h1>Каталог</h1>
+
+<form class="search-form" onsubmit="return false">
+  <input name="query" placeholder="Поиск"/>
+  <button class="btn btn-primary" type="submit">Найти</button>
+</form>
+
+<div data-qa="filters">
+  <label><input type="checkbox" name="in-stock"/> В наличии</label>
+  <select id="sort">
+    <option value="price">Цена</option>
+    <option value="name">Название</option>
+  </select>
+</div>
+
+<ul class="product-list">
+  <li class="product"><span class="title">Чайник</span> <button type="button" class="buy">Купить</button></li>
+  <li class="product"><span class="title">Кружка</span> <button type="button" class="buy">Купить</button></li>
+  <li class="product"><span class="title">Ложка</span> <button type="button" class="buy">Купить</button></li>
+</ul>
+
+<button type="button" id="load-more" class="secondary">Показать ещё</button>
+<a href="#help" class="help-link">Помощь</a>
+
+<!-- not declared in CatalogPage: touching it is a GHOST -->
+<button type="button" class="ghost-btn">Неучтённая кнопка</button>
+
+<!-- declared but never rendered -->
+<div class="promo" style="display:none"><button type="button" class="promo-close">×</button></div>
+</body>
+</html>

@@ -8,6 +8,8 @@ import org.springframework.context.ApplicationContext;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import ru.negorkin.uicoverage.core.inventory.CoverageInventory;
+import ru.negorkin.uicoverage.core.inventory.PageObjectRegistry;
+import ru.negorkin.uicoverage.selenide.engine.SelectorEngine;
 import ru.negorkin.uicoverage.core.normalize.ElementKeyResolver;
 import ru.negorkin.uicoverage.core.normalize.UrlNormalizer;
 import ru.negorkin.uicoverage.core.report.*;
@@ -42,6 +44,16 @@ public class UiCoverageAutoConfiguration {
     @Bean
     CoverageInventory coverageInventory() {
         return new CoverageInventory();
+    }
+
+    @Bean
+    PageObjectRegistry pageObjectRegistry() {
+        return new PageObjectRegistry();
+    }
+
+    @Bean
+    SelectorEngine selectorEngine() {
+        return new SelectorEngine();
     }
 
     @Bean
@@ -85,12 +97,16 @@ public class UiCoverageAutoConfiguration {
     @Bean
     DomInventoryScanner domInventoryScanner(CoverageInventory inventory,
                                              ElementKeyResolver resolver,
+                                             SelectorEngine engine,
+                                             PageObjectRegistry registry,
                                              UiCoverageProperties props) {
         return new DomInventoryScanner(
                 inventory,
                 resolver,
                 props.getElementSelector(),
-                props.getIgnoreSelectors()
+                props.getIgnoreSelectors(),
+                engine,
+                registry
         );
     }
 
@@ -112,6 +128,7 @@ public class UiCoverageAutoConfiguration {
 
     @Bean
     JavaParserPageObjectScanner pageObjectScanner(CoverageInventory inventory,
+                                                   PageObjectRegistry registry,
                                                    UrlNormalizer urlNormalizer,
                                                    UiCoverageProperties props) {
         UiCoverageProperties.PageObjects po = props.getPageObjects();
@@ -127,7 +144,8 @@ public class UiCoverageAutoConfiguration {
                 po.getMaxInheritanceDepth(),
                 new HashMap<>(props.getPages()),
                 urlNormalizer,
-                inventory
+                inventory,
+                registry
         );
     }
 

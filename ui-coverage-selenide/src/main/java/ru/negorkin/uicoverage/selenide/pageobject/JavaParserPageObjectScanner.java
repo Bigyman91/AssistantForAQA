@@ -8,6 +8,7 @@ import com.github.javaparser.ast.body.VariableDeclarator;
 import com.github.javaparser.ast.expr.*;
 import com.github.javaparser.ast.type.ClassOrInterfaceType;
 import ru.negorkin.uicoverage.core.inventory.CoverageInventory;
+import ru.negorkin.uicoverage.core.inventory.PageObjectRegistry;
 import ru.negorkin.uicoverage.core.model.*;
 import ru.negorkin.uicoverage.core.normalize.UrlNormalizer;
 import ru.negorkin.uicoverage.selenide.annotation.Fragment;
@@ -28,12 +29,15 @@ import org.slf4j.LoggerFactory;
  * all fields typed {@code SelenideElement} or {@code ElementsCollection} in the
  * class and all its ancestors that are found within the configured source roots.</p>
  *
- * <p>Selector extraction priority per field:</p>
+ * <p>Locator extraction priority per field:</p>
  * <ol>
- *   <li>Argument of {@code $("...")} / {@code $$("...")} initializer (static literal only).</li>
+ *   <li>Selenide initializer, incl. chains and {@code By}-helpers — see {@link SelenideLocatorParser}.</li>
  *   <li>{@code @FindBy} annotation attributes.</li>
- *   <li>Java field name as {@code FIELD_NAME} fallback.</li>
+ *   <li>Java field name as {@code FIELD_NAME} fallback ("dynamic": cannot be located in the browser).</li>
  * </ol>
+ *
+ * <p>Every field is merged into {@link CoverageInventory} and registered in
+ * {@link PageObjectRegistry}, which the DOM scanner uses to locate fields on live pages.</p>
  */
 public class JavaParserPageObjectScanner {
 
@@ -42,8 +46,6 @@ public class JavaParserPageObjectScanner {
     private static final Set<String> SELENIDE_ELEMENT_TYPES =
             Set.of("SelenideElement", "ElementsCollection");
 
-    private static final Set<String> DOLLAR_METHODS = Set.of("$", "$$", "element", "elements");
-
     private final List<Path>     sourceRoots;
     private final List<String>   basePackages;
     private final boolean        followInheritance;
@@ -51,6 +53,7 @@ public class JavaParserPageObjectScanner {
     private final Map<String, String> pageOverrides;   // className -> urlTemplate
     private final UrlNormalizer  urlNormalizer;
     private final CoverageInventory inventory;
+    private final PageObjectRegistry registry;
 
     public JavaParserPageObjectScanner(List<Path> sourceRoots,
                                        List<String> basePackages,
@@ -59,6 +62,18 @@ public class JavaParserPageObjectScanner {
                                        Map<String, String> pageOverrides,
                                        UrlNormalizer urlNormalizer,
                                        CoverageInventory inventory) {
+        this(sourceRoots, basePackages, followInheritance, maxInheritanceDepth, pageOverrides,
+             urlNormalizer, inventory, new PageObjectRegistry());
+    }
+
+    public JavaParserPageObjectScanner(List<Path> sourceRoots,
+                                       List<String> basePackages,
+                                       boolean followInheritance,
+                                       int maxInheritanceDepth,
+                                       Map<String, String> pageOverrides,
+                                       UrlNormalizer urlNormalizer,
+                                       CoverageInventory inventory,
+                                       PageObjectRegistry registry) {
         this.sourceRoots         = sourceRoots != null ? sourceRoots : List.of();
         this.basePackages        = basePackages != null ? basePackages : List.of();
         this.followInheritance   = followInheritance;
@@ -66,6 +81,11 @@ public class JavaParserPageObjectScanner {
         this.pageOverrides       = pageOverrides != null ? pageOverrides : Map.of();
         this.urlNormalizer       = urlNormalizer;
         this.inventory           = inventory;
+        this.registry            = registry != null ? registry : new PageObjectRegistry();
+    }
+
+    public PageObjectRegistry registry() {
+        return registry;
     }
 
     // ── public API ────────────────────────────────────────────────────────────
@@ -189,36 +209,34 @@ public class JavaParserPageObjectScanner {
         String typeName = field.getElementType().asString();
         if (!SELENIDE_ELEMENT_TYPES.contains(typeName)) return 0;
 
+        boolean collection = "ElementsCollection".equals(typeName);
         int count = 0;
         for (VariableDeclarator var : field.getVariables()) {
-            String fieldName    = var.getNameAsString();
-            String displayName  = resolveDisplayName(field, fieldName);
-            String selectorVal  = extractSelectorFromInitializer(var);
-            String declaredIn   = className + "#" + fieldName;
-            String resolution   = "static";
+            String fieldName   = var.getNameAsString();
+            String displayName = resolveDisplayName(field, fieldName);
+            String declaredIn  = className + "#" + fieldName;
 
-            if (selectorVal == null) {
-                selectorVal  = extractFromFindBy(field);
-            }
-            if (selectorVal == null) {
-                // dynamic or no selector — use field name as fallback
-                resolution  = "dynamic";
-            }
+            PoLocator locator = var.getInitializer()
+                    .flatMap(SelenideLocatorParser::parse)
+                    .or(() -> SelenideLocatorParser.fromFindBy(findByAttributes(field), collection))
+                    .orElse(null);
+            String resolution = locator != null ? "static" : "dynamic";
 
-            Selector selector = selectorVal != null
-                    ? Selector.fromString(selectorVal)
-                    : Selector.ofFieldName(fieldName);
+            Selector   selector = locator != null ? locator.toSelector() : Selector.ofFieldName(fieldName);
+            ElementKey key      = new ElementKey(pageKey, selector);
 
             DiscoveredElement el = DiscoveredElement.builder(pageKey, selector, Origin.PAGE_OBJECT)
                     .displayName(displayName)
                     .declaredIn(declaredIn)
                     .selectorResolution(resolution)
+                    .locator(locator)
                     .build();
             inventory.merge(el, Origin.PAGE_OBJECT);
+            registry.register(new PageObjectElement(key, locator, declaredIn, displayName));
             count++;
 
-            if ("dynamic".equals(resolution)) {
-                LOG.debug("[UiCoverage] Dynamic selector in " + declaredIn + " — using field name fallback.");
+            if (locator == null) {
+                LOG.debug("[UiCoverage] Dynamic selector in {} — using field name fallback.", declaredIn);
             }
         }
         return count;
@@ -251,45 +269,19 @@ public class JavaParserPageObjectScanner {
         return null;
     }
 
-    // ── selector extraction ───────────────────────────────────────────────────
+    // ── @FindBy ───────────────────────────────────────────────────────────────
 
-    private String extractSelectorFromInitializer(VariableDeclarator var) {
-        if (var.getInitializer().isEmpty()) return null;
-        Expression init = var.getInitializer().get();
-
-        // $("selector") or $$("selector") or Selenide.$("selector")
-        if (init instanceof MethodCallExpr mc) {
-            if (DOLLAR_METHODS.contains(mc.getNameAsString())) {
-                if (!mc.getArguments().isEmpty()) {
-                    Expression arg = mc.getArgument(0);
-                    if (arg instanceof StringLiteralExpr str) {
-                        return str.asString();
-                    }
-                    // non-literal argument — dynamic
-                    return null;
-                }
-            }
-        }
-        return null;
-    }
-
-    private String extractFromFindBy(FieldDeclaration field) {
-        // Look for @FindBy(css="...", id="...", xpath="...", etc.)
+    private static Map<String, String> findByAttributes(FieldDeclaration field) {
+        Map<String, String> out = new HashMap<>();
         for (var ann : field.getAnnotations()) {
-            if (ann.getNameAsString().equals("FindBy")) {
-                String css   = extractAnnotationStringValue(ann, "css");
-                if (css   != null) return css;
-                String id    = extractAnnotationStringValue(ann, "id");
-                if (id    != null) return "#" + id;
-                String xpath = extractAnnotationStringValue(ann, "xpath");
-                if (xpath != null) return xpath;
-                String name  = extractAnnotationStringValue(ann, "name");
-                if (name  != null) return "[name=\"" + name + "\"]";
-                String cls   = extractAnnotationStringValue(ann, "className");
-                if (cls   != null) return "." + cls;
+            if (!ann.getNameAsString().equals("FindBy")) continue;
+            for (String member : List.of("css", "id", "xpath", "name", "className", "tagName",
+                                         "linkText", "partialLinkText")) {
+                String v = extractAnnotationStringValue(ann, member);
+                if (v != null) out.put(member, v);
             }
         }
-        return null;
+        return out;
     }
 
     // ── display name ─────────────────────────────────────────────────────────
