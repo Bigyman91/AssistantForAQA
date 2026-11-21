@@ -1,0 +1,138 @@
+package ru.negorkin.uicoverage.core.merge;
+
+import com.fasterxml.jackson.databind.DeserializationFeature;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.SerializationFeature;
+import ru.negorkin.uicoverage.core.inventory.CoverageInventory;
+import ru.negorkin.uicoverage.core.model.*;
+
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.channels.FileChannel;
+import java.nio.channels.FileLock;
+import java.nio.file.*;
+import java.time.Instant;
+import java.util.*;
+import java.util.function.Supplier;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
+
+/**
+ * Raw snapshots of forked runs: write one per JVM, read and merge all of a run.
+ *
+ * <p>Merge rules per entry: origins union, touch counts add up, deepest interaction wins, PageObject
+ * metadata (declaredIn, locator) taken from whichever snapshot has it. Visited pages: union.</p>
+ */
+public final class Snapshots {
+
+    public static final String RAW_DIR = "raw";
+
+    private static final ObjectMapper JSON = new ObjectMapper()
+            .enable(SerializationFeature.INDENT_OUTPUT)
+            .configure(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, false);
+
+    private Snapshots() {}
+
+    // ── capture ──────────────────────────────────────────────────────────────
+
+    public static InventorySnapshot of(CoverageInventory inventory, String runId, int knownPagesTotal,
+                                       double thresholdPages, double thresholdElements, boolean failOnThreshold) {
+        List<InventorySnapshot.Entry> entries = inventory.allEntries().stream().map(Snapshots::entry).toList();
+        List<String> visited = inventory.visitedPages().stream().map(PageKey::getTemplate).sorted().toList();
+        return new InventorySnapshot(runId == null ? "" : runId, ProcessHandle.current().pid(), Instant.now().toString(),
+                knownPagesTotal, thresholdPages, thresholdElements, failOnThreshold, visited, entries);
+    }
+
+    private static InventorySnapshot.Entry entry(CoverageEntry e) {
+        Selector s = e.getKey().getSelector();
+        return new InventorySnapshot.Entry(
+                e.getKey().getPageKey().getTemplate(), s.getValue(), s.getType().name(), s.getCanonical(),
+                e.getDisplayName(),
+                e.getOrigins().stream().map(Origin::name).collect(Collectors.toCollection(TreeSet::new)),
+                e.getInteractionCount(),
+                e.getMaxInteraction() == null ? null : e.getMaxInteraction().name(),
+                e.getLastTouched() == null ? null : e.getLastTouched().toString(),
+                e.getDeclaredIn(), e.getSelectorResolution(), e.getLocator(), e.isCollection());
+    }
+
+    // ── files ────────────────────────────────────────────────────────────────
+
+    public static void write(InventorySnapshot snapshot, Path file) {
+        try {
+            Files.createDirectories(file.getParent());
+            Path tmp = file.resolveSibling(file.getFileName() + ".tmp");
+            JSON.writeValue(tmp.toFile(), snapshot);
+            Files.move(tmp, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+        } catch (IOException e) {
+            throw new UncheckedIOException("Cannot write coverage snapshot " + file, e);
+        }
+    }
+
+    /** All snapshots in {@code rawDir}; with a non-blank {@code runId}, only that run's. */
+    public static List<InventorySnapshot> readAll(Path rawDir, String runId) {
+        if (!Files.isDirectory(rawDir)) return List.of();
+        List<InventorySnapshot> out = new ArrayList<>();
+        try (Stream<Path> files = Files.list(rawDir)) {
+            for (Path f : files.filter(p -> p.toString().endsWith(".json")).sorted().toList()) {
+                InventorySnapshot s = JSON.readValue(f.toFile(), InventorySnapshot.class);
+                if (runId == null || runId.isBlank() || runId.equals(s.runId())) out.add(s);
+            }
+        } catch (IOException e) {
+            throw new UncheckedIOException("Cannot read coverage snapshots from " + rawDir, e);
+        }
+        return out;
+    }
+
+    /**
+     * Run {@code action} holding an exclusive lock on {@code rawDir/.lock} — serialises
+     * write-merge-report across forked JVMs finishing at the same time.
+     */
+    public static <T> T withLock(Path rawDir, Supplier<T> action) {
+        try {
+            Files.createDirectories(rawDir);
+            try (FileChannel ch = FileChannel.open(rawDir.resolve(".lock"),
+                    StandardOpenOption.CREATE, StandardOpenOption.WRITE);
+                 FileLock ignored = ch.lock()) {
+                return action.get();
+            }
+        } catch (IOException e) {
+            throw new UncheckedIOException("Cannot lock " + rawDir, e);
+        }
+    }
+
+    // ── merge ────────────────────────────────────────────────────────────────
+
+    public static CoverageInventory merge(List<InventorySnapshot> snapshots) {
+        CoverageInventory inventory = new CoverageInventory();
+        for (InventorySnapshot s : snapshots) {
+            s.visitedPages().forEach(p -> inventory.markPageVisited(new PageKey(p)));
+            for (InventorySnapshot.Entry e : s.entries()) restore(inventory, e);
+        }
+        return inventory;
+    }
+
+    private static void restore(CoverageInventory inventory, InventorySnapshot.Entry e) {
+        PageKey page = new PageKey(e.page());
+        Selector selector = Selector.restore(e.selectorValue(), SelectorType.valueOf(e.selectorType()), e.selectorCanonical());
+        for (String origin : e.origins()) {
+            Origin o = Origin.valueOf(origin);
+            if (o == Origin.INTERACTION) continue;          // re-created by absorbTouches below
+            inventory.merge(DiscoveredElement.builder(page, selector, o)
+                    .displayName(e.displayName())
+                    .declaredIn(e.declaredIn())
+                    .selectorResolution(e.selectorResolution())
+                    .build(), o);
+        }
+        CoverageEntry entry = inventory.entry(new ElementKey(page, selector), e.displayName());
+        if (e.locator() != null) {
+            entry.setLocator(e.locator());
+            entry.setCollection(e.collection());
+        }
+        if (e.origins().contains(Origin.INTERACTION.name())) entry.addOrigin(Origin.INTERACTION);
+        if (e.maxInteraction() != null || e.interactionCount() > 0) {
+            entry.absorbTouches(e.interactionCount(),
+                    e.maxInteraction() == null ? null : InteractionType.valueOf(e.maxInteraction()),
+                    e.lastTouched() == null ? null : Instant.parse(e.lastTouched()));
+        }
+    }
+}

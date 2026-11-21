@@ -79,6 +79,11 @@ public final class Selector {
         return new Selector(canon, SelectorType.DATA_TESTID, canon);
     }
 
+    /** Rebuild a selector exactly as it was (raw snapshots of forked runs). */
+    public static Selector restore(String value, SelectorType type, String canonical) {
+        return new Selector(Objects.requireNonNull(value), Objects.requireNonNull(type), Objects.requireNonNull(canonical));
+    }
+
     public static Selector ofFieldName(String fieldName) {
         Objects.requireNonNull(fieldName);
         return new Selector(fieldName, SelectorType.FIELD_NAME, "field:" + fieldName);

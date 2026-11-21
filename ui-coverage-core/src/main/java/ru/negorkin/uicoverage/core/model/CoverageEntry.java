@@ -51,6 +51,21 @@ public final class CoverageEntry {
         }
     }
 
+    /**
+     * Add touches recorded elsewhere (another forked JVM): counts add up, the deepest level wins.
+     */
+    public synchronized void absorbTouches(int count, InteractionType max, Instant last) {
+        if (count <= 0 && max == null) return;
+        touched = true;
+        interactionCount.addAndGet(Math.max(count, 0));
+        if (max != null && (maxInteraction == null || max.ordinal() > maxInteraction.ordinal())) {
+            maxInteraction = max;
+        }
+        if (last != null && (lastTouched == null || last.isAfter(lastTouched))) {
+            lastTouched = last;
+        }
+    }
+
     /** Prefer a richer display name (from @UiElement / @Name) over the field name fallback. */
     public synchronized void refineDisplayName(String candidate) {
         if (candidate != null && !candidate.isBlank()

@@ -11,7 +11,54 @@
 
     <artifactId>ui-coverage-example-plain</artifactId>
     <name>UiAssistantForAQA :: Example (TestNG, no Spring)</name>
-    <description>Selenide + TestNG without Spring: configured by src/test/resources/ui-coverage.yml</description>
+    <description>Selenide + TestNG without Spring: configured by src/test/resources/ui-coverage.yml,
+        tests run in 2 forked JVMs and are merged into one report</description>
+
+    <properties>
+        <!-- one id per build, shared by all forks: millisecond precision so two builds never collide -->
+        <maven.build.timestamp.format>yyyyMMddHHmmssSSS</maven.build.timestamp.format>
+        <coverage.runId>${maven.build.timestamp}</coverage.runId>
+    </properties>
+
+    <build>
+        <plugins>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-surefire-plugin</artifactId>
+                <executions>
+                    <!-- 1. the tests, in 2 JVMs: each writes target/ui-coverage/raw/<pid>-<uuid>.json -->
+                    <execution>
+                        <id>default-test</id>
+                        <configuration>
+                            <forkCount>2</forkCount>
+                            <reuseForks>false</reuseForks>
+                            <argLine>-Dui-coverage.run-id=${coverage.runId}</argLine>
+                            <excludes>
+                                <exclude>**/MergedReportCheck.java</exclude>
+                            </excludes>
+                        </configuration>
+                    </execution>
+                    <!-- 2. the merge step: combined report + thresholds (MergeReports) -->
+                    <execution>
+                        <id>merge-coverage</id>
+                        <phase>test</phase>
+                        <goals>
+                            <goal>test</goal>
+                        </goals>
+                        <configuration>
+                            <includes>
+                                <include>**/MergedReportCheck.java</include>
+                            </includes>
+                            <systemPropertyVariables>
+                                <ui-coverage.enabled>false</ui-coverage.enabled>
+                                <expected.run-id>${coverage.runId}</expected.run-id>
+                            </systemPropertyVariables>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+        </plugins>
+    </build>
 
     <dependencies>
         <!-- the only library dependency needed: the TestNG integration -->

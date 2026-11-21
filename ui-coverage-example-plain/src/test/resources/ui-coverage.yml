@@ -2,6 +2,7 @@ ui-coverage:
   output-dir: target/ui-coverage
   known-pages:
     - /catalog.html
+    - /demo.html
   page-objects:
     scan-paths:
       - src/test/java

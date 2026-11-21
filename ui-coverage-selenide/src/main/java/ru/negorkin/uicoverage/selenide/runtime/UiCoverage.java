@@ -7,6 +7,8 @@ import org.slf4j.LoggerFactory;
 import ru.negorkin.uicoverage.core.inventory.CoverageInventory;
 import ru.negorkin.uicoverage.core.inventory.CoverageRecorder;
 import ru.negorkin.uicoverage.core.inventory.PageObjectRegistry;
+import ru.negorkin.uicoverage.core.merge.InventorySnapshot;
+import ru.negorkin.uicoverage.core.merge.Snapshots;
 import ru.negorkin.uicoverage.core.normalize.ElementKeyResolver;
 import ru.negorkin.uicoverage.core.normalize.UrlNormalizer;
 import ru.negorkin.uicoverage.core.report.*;
@@ -64,6 +66,9 @@ public final class UiCoverage {
     private final List<WebDriverListener>  extraListeners = new CopyOnWriteArrayList<>();
     private final List<RunFinishedListener> runListeners  = new CopyOnWriteArrayList<>();
     private final Map<Class<?>, Object>     attachments   = new ConcurrentHashMap<>();
+
+    /** This JVM's raw snapshot file name (stable, so repeated finish() calls overwrite it). */
+    private final String snapshotFile = ProcessHandle.current().pid() + "-" + UUID.randomUUID() + ".json";
 
     private boolean pageObjectsScanned;
     private boolean listenersRegistered;
@@ -187,10 +192,49 @@ public final class UiCoverage {
      * Write the report (cumulative — may be called once per suite), notify run-finished listeners,
      * then check thresholds.
      *
+     * <p>With {@code ui-coverage.run-id} set (forked JVMs), this JVM's raw snapshot goes to
+     * {@code <output-dir>/raw/} and the report is built from all snapshots of the run, under a file
+     * lock — the fork that finishes last writes the complete report. Thresholds are then only logged:
+     * an early fork sees partial data; enforce them with {@code MergeReports} after all forks.</p>
+     *
      * @throws CoverageThresholdException when thresholds are violated and {@code fail-on-threshold} is set
+     *                                    (not in forked mode)
      */
     public synchronized CoverageReport finish() {
-        CoverageReport report = calculator.calculate(inventory);
+        boolean forked = !config.runId.isBlank();
+        CoverageReport report = forked ? mergedReport() : writeReport(calculator.calculate(inventory));
+
+        for (RunFinishedListener l : runListeners) {
+            try {
+                l.onRunFinished();
+            } catch (Exception e) {
+                LOG.error("[UiCoverage] {} failed on run finish: {}", l.getClass().getSimpleName(), e.toString());
+            }
+        }
+        if (forked) {
+            String verdict = new CoverageThresholdChecker(config.thresholds.pages, config.thresholds.elements, false)
+                    .check(report);
+            LOG.info("[UiCoverage] {} (run {}: thresholds are enforced by MergeReports after all forks)",
+                    verdict, config.runId);
+        } else {
+            LOG.info("[UiCoverage] {}", thresholdChecker.check(report));   // throws on violation
+        }
+        return report;
+    }
+
+    private CoverageReport mergedReport() {
+        Path raw = Path.of(config.outputDir).resolve(Snapshots.RAW_DIR);
+        return Snapshots.withLock(raw, () -> {
+            Snapshots.write(Snapshots.of(inventory, config.runId, config.knownPages.size(),
+                    config.thresholds.pages, config.thresholds.elements, config.thresholds.failOnThreshold),
+                    raw.resolve(snapshotFile));
+            List<InventorySnapshot> all = Snapshots.readAll(raw, config.runId);
+            LOG.info("[UiCoverage] Run {}: merging {} snapshot(s).", config.runId, all.size());
+            return writeReport(calculator.calculate(Snapshots.merge(all)));
+        });
+    }
+
+    private CoverageReport writeReport(CoverageReport report) {
         try {
             LOG.info("[UiCoverage] JSON report: {}", jsonWriter.write(report).toAbsolutePath());
             LOG.info("[UiCoverage] HTML report: {}", htmlWriter.write(report).toAbsolutePath());
@@ -202,14 +246,6 @@ public final class UiCoverage {
         } catch (Exception e) {
             LOG.error("[UiCoverage] Error writing coverage report: {}", e.toString());
         }
-        for (RunFinishedListener l : runListeners) {
-            try {
-                l.onRunFinished();
-            } catch (Exception e) {
-                LOG.error("[UiCoverage] {} failed on run finish: {}", l.getClass().getSimpleName(), e.toString());
-            }
-        }
-        LOG.info("[UiCoverage] {}", thresholdChecker.check(report));   // throws on violation
         return report;
     }
 

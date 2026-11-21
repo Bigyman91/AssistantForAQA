@@ -1,0 +1,42 @@
+package ru.negorkin.uicoverage.example.plain;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.testng.annotations.Test;
+import ru.negorkin.uicoverage.core.merge.InventorySnapshot;
+import ru.negorkin.uicoverage.core.merge.MergeReports;
+import ru.negorkin.uicoverage.core.merge.Snapshots;
+
+import java.io.IOException;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+/**
+ * Runs in a separate surefire execution, after the forked tests (see pom.xml): the "merge step".
+ * Merges the forks' snapshots of this build, enforces thresholds, and checks the combined report.
+ */
+public class MergedReportCheck {
+
+    private static final Path OUT = Path.of("target", "ui-coverage");
+
+    @Test
+    public void forksAreMergedIntoOneReport() throws IOException {
+        String runId = System.getProperty("expected.run-id");
+        assertThat(runId).as("run id passed by the pom").isNotBlank();
+
+        List<InventorySnapshot> snapshots = Snapshots.readAll(OUT.resolve(Snapshots.RAW_DIR), runId);
+        assertThat(snapshots).as("one snapshot per forked JVM").hasSize(2);
+        assertThat(snapshots.stream().map(InventorySnapshot::pid).distinct()).hasSize(2);
+
+        MergeReports.merge(OUT, runId);   // throws CoverageThresholdException if thresholds are violated
+
+        JsonNode report = new ObjectMapper().readTree(OUT.resolve("report.json").toFile());
+        List<String> pages = new ArrayList<>();
+        report.get("pages").forEach(p -> pages.add(p.get("pageKey").asText()));
+        assertThat(pages).contains("/catalog.html", "/demo.html");
+        assertThat(report.get("summary").get("visitedPages").asInt()).isEqualTo(2);
+    }
+}

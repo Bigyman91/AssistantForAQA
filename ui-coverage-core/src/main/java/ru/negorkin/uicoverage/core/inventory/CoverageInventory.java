@@ -73,6 +73,11 @@ public class CoverageInventory {
         });
     }
 
+    /** The entry for {@code key}, created without origins if absent (used when restoring snapshots). */
+    public CoverageEntry entry(ElementKey key, String displayName) {
+        return entries.computeIfAbsent(key, k -> new CoverageEntry(k, displayName));
+    }
+
     // ── read ──────────────────────────────────────────────────────────────────
 
     public Optional<CoverageEntry> get(ElementKey key) {

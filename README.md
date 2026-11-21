@@ -165,6 +165,7 @@ public class HeaderComponent {
 | `ui-coverage.thresholds.pages` | `0` | Минимальный % покрытых страниц |
 | `ui-coverage.thresholds.elements` | `0` | Минимальный % interaction-покрытия |
 | `ui-coverage.thresholds.fail-on-threshold` | `false` | Роняет сборку при нарушении порога |
+| `ui-coverage.run-id` | `""` | Общий id форков одной сборки: включает склейку снапшотов |
 | `ui-coverage.inspector.enabled` | `false` | Пассивный инспектор (см. ниже) |
 | `ui-coverage.inspector.output-dir` | `<output-dir>/inspector` | Куда писать результат инспектора |
 | `ui-coverage.inspector.base-package` | `generated.pages` | Пакет сгенерированных PageObject |
@@ -229,6 +230,29 @@ public class OrdersPage {
 - **`report.html`** — сводка с таблицей страниц, цветовой индикацией и списком непокрытых элементов.
 
 Страница в отчёте подсвечивается зелёным при покрытии ≥ 80%, жёлтым при ≥ 50%, красным — ниже.
+
+### Параллельный запуск в нескольких JVM (surefire `forkCount`)
+
+Задайте всем форкам общий `ui-coverage.run-id` — например, время сборки:
+
+```xml
+<properties>
+    <maven.build.timestamp.format>yyyyMMddHHmmssSSS</maven.build.timestamp.format>
+</properties>
+...
+<argLine>-Dui-coverage.run-id=${maven.build.timestamp}</argLine>
+```
+
+Каждый форк пишет `target/ui-coverage/raw/<pid>-<uuid>.json` и строит отчёт из всех снапшотов этого
+`run-id` (под файловой блокировкой) — форк, завершившийся последним, оставляет полный отчёт.
+Пороги в форках только логируются (ранний форк видит часть данных); проверяйте их шагом склейки:
+
+```
+java -cp <classpath> ru.negorkin.uicoverage.core.merge.MergeReports target/ui-coverage <run-id>
+```
+
+(код выхода 1 — пороги нарушены). Без `run-id` склейки нет — снапшоты прошлых сборок не подмешиваются.
+Пример с двумя форками и шагом склейки отдельным запуском surefire — `ui-coverage-example-plain/pom.xml`.
 
 ---
 
