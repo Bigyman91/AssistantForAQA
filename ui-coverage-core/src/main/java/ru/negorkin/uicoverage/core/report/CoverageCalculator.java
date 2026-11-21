@@ -67,10 +67,18 @@ public class CoverageCalculator {
                 totalDeclared, totalObserved,
                 touched, untouchedDeclared,
                 ghost, neverInDom,
-                round(pagesPercent), round(interactPct), round(verifyPct)
+                round(pagesPercent), round(interactPct), round(verifyPct),
+                round(weighted(all, InteractionType.INTERACTED)), round(weighted(all, InteractionType.VERIFIED))
         );
 
         return new CoverageReport(Instant.now(), summary, pages, weak);
+    }
+
+    /** Share of all elements touched at least at {@code level}, across pages. */
+    private static double weighted(List<CoverageEntry> all, InteractionType level) {
+        if (all.isEmpty()) return 0.0;
+        long n = all.stream().filter(e -> e.getMaxInteraction() != null && e.getMaxInteraction().isAtLeast(level)).count();
+        return n * 100.0 / all.size();
     }
 
     private static double round(double v) {

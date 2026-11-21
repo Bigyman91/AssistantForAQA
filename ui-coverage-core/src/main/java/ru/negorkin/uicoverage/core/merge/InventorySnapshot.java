@@ -15,6 +15,7 @@ import java.util.Set;
  * @param failOnThreshold
  * @param visitedPages      page templates opened during the run
  * @param entries           inventory entries
+ * @param unmappedPageObjects PageObject classes that could not be mapped to a page
  */
 public record InventorySnapshot(String runId,
                                 long pid,
@@ -24,7 +25,13 @@ public record InventorySnapshot(String runId,
                                 double thresholdElements,
                                 boolean failOnThreshold,
                                 List<String> visitedPages,
-                                List<Entry> entries) {
+                                List<Entry> entries,
+                                List<String> unmappedPageObjects) {
+
+    public InventorySnapshot {
+        unmappedPageObjects = unmappedPageObjects == null ? List.of() : List.copyOf(unmappedPageObjects);
+    }
+
 
     /** One inventory entry, flat and JSON-friendly. */
     public record Entry(String page,

@@ -55,6 +55,13 @@ public class JavaParserPageObjectScanner {
     private final CoverageInventory inventory;
     private final PageObjectRegistry registry;
 
+    private boolean warnOnUnannotated = true;
+    /** Classes with Selenide fields but no page mapping (qualified names). */
+    private final Set<String> unmappedCandidates = new LinkedHashSet<>();
+    /** Simple names of classes reached as superclasses of mapped PageObjects. */
+    private final Set<String> usedAsParent = new HashSet<>();
+    private List<String> unmapped = List.of();
+
     public JavaParserPageObjectScanner(List<Path> sourceRoots,
                                        List<String> basePackages,
                                        boolean followInheritance,
@@ -88,6 +95,20 @@ public class JavaParserPageObjectScanner {
         return registry;
     }
 
+    /** Log a warning for every PageObject-like class that is not mapped to a page. */
+    public void setWarnOnUnannotated(boolean warn) {
+        this.warnOnUnannotated = warn;
+    }
+
+    /**
+     * Classes declaring {@code SelenideElement}/{@code ElementsCollection} fields without {@code @Page},
+     * {@code @Fragment} or a {@code ui-coverage.pages} entry — and not used as a base class of a mapped
+     * PageObject. Their fields are not part of the inventory. Available after {@link #scan()}.
+     */
+    public List<String> unmappedClasses() {
+        return unmapped;
+    }
+
     // ── public API ────────────────────────────────────────────────────────────
 
     public int scan() {
@@ -98,6 +119,15 @@ public class JavaParserPageObjectScanner {
         }
         LOG.info(String.format("[UiCoverage] PageObject scan: %d elements added from %d files.",
                 count, javaFiles.size()));
+        unmapped = unmappedCandidates.stream()
+                .filter(fqn -> !usedAsParent.contains(fqn.substring(fqn.lastIndexOf('.') + 1)))
+                .toList();
+        if (warnOnUnannotated) {
+            for (String cls : unmapped) {
+                LOG.warn("[UiCoverage] {} has Selenide fields but no @Page / @Fragment / ui-coverage.pages mapping"
+                        + " — its elements are not counted.", cls);
+            }
+        }
         return count;
     }
 
@@ -152,7 +182,10 @@ public class JavaParserPageObjectScanner {
         if (depth > maxInheritanceDepth) return 0;
 
         PageKey pageKey = resolvePageKey(cls, cu);
-        if (pageKey == null) return 0;  // neither @Page nor @Fragment — skip
+        if (pageKey == null) {          // neither @Page nor @Fragment
+            if (hasSelenideFields(cls)) unmappedCandidates.add(qualifiedClassName(cls, cu));
+            return 0;
+        }
 
         return processClassWithKey(cls, cu, pageKey, depth);
     }
@@ -178,7 +211,14 @@ public class JavaParserPageObjectScanner {
         if (followInheritance && !cls.getExtendedTypes().isEmpty()) {
             ClassOrInterfaceType superType = cls.getExtendedTypes().get(0);
             String superName = superType.getNameAsString();
-            Path superFile = findClassFile(superName);
+            usedAsParent.add(superName.substring(superName.lastIndexOf('.') + 1));
+            // qualified via the child's imports / package first: works without base-packages
+            Path superFile = findClassFile(resolveQualifiedName(superName, cu));
+            if (superFile == null) superFile = findClassFile(superName);
+            if (superFile == null) {
+                // no sources (base class from a jar): fields via reflection — @FindBy yes, $(...) no
+                count += processReflectively(resolveQualifiedName(superName, cu), pageKey, depth + 1);
+            }
             if (superFile != null) {
                 try {
                     CompilationUnit superCu = StaticJavaParser.parse(superFile);
@@ -212,34 +252,123 @@ public class JavaParserPageObjectScanner {
         boolean collection = "ElementsCollection".equals(typeName);
         int count = 0;
         for (VariableDeclarator var : field.getVariables()) {
-            String fieldName   = var.getNameAsString();
-            String displayName = resolveDisplayName(field, fieldName);
-            String declaredIn  = className + "#" + fieldName;
-
+            String fieldName = var.getNameAsString();
             PoLocator locator = var.getInitializer()
                     .flatMap(SelenideLocatorParser::parse)
                     .or(() -> SelenideLocatorParser.fromFindBy(findByAttributes(field), collection))
                     .orElse(null);
-            String resolution = locator != null ? "static" : "dynamic";
+            count += register(pageKey, className, fieldName, resolveDisplayName(field, fieldName), locator);
+        }
+        return count;
+    }
 
-            Selector   selector = locator != null ? locator.toSelector() : Selector.ofFieldName(fieldName);
-            ElementKey key      = new ElementKey(pageKey, selector);
+    /** Add one field to the inventory and the registry. */
+    private int register(PageKey pageKey, String className, String fieldName, String displayName, PoLocator locator) {
+        String declaredIn = className + "#" + fieldName;
+        Selector   selector = locator != null ? locator.toSelector() : Selector.ofFieldName(fieldName);
+        ElementKey key      = new ElementKey(pageKey, selector);
+        inventory.merge(DiscoveredElement.builder(pageKey, selector, Origin.PAGE_OBJECT)
+                .displayName(displayName)
+                .declaredIn(declaredIn)
+                .selectorResolution(locator != null ? "static" : "dynamic")
+                .locator(locator)
+                .build(), Origin.PAGE_OBJECT);
+        registry.register(new PageObjectElement(key, locator, declaredIn, displayName));
+        if (locator == null) {
+            LOG.debug("[UiCoverage] Dynamic selector in {} — using field name fallback.", declaredIn);
+        }
+        return 1;
+    }
 
-            DiscoveredElement el = DiscoveredElement.builder(pageKey, selector, Origin.PAGE_OBJECT)
-                    .displayName(displayName)
-                    .declaredIn(declaredIn)
-                    .selectorResolution(resolution)
-                    .locator(locator)
-                    .build();
-            inventory.merge(el, Origin.PAGE_OBJECT);
-            registry.register(new PageObjectElement(key, locator, declaredIn, displayName));
-            count++;
+    // ── reflection fallback (base classes without sources) ────────────────────
 
-            if (locator == null) {
-                LOG.debug("[UiCoverage] Dynamic selector in {} — using field name fallback.", declaredIn);
+    private int processReflectively(String qualifiedName, PageKey pageKey, int depth) {
+        Class<?> cls = load(qualifiedName);
+        if (cls == null) {
+            LOG.debug("[UiCoverage] Superclass {} has no sources and is not on the classpath.", qualifiedName);
+            return 0;
+        }
+        int count = 0;
+        for (Class<?> c = cls; c != null && c != Object.class && depth <= maxInheritanceDepth;
+             c = followInheritance ? c.getSuperclass() : null, depth++) {
+            for (java.lang.reflect.Field f : c.getDeclaredFields()) {
+                String type = f.getType().getSimpleName();
+                if (!SELENIDE_ELEMENT_TYPES.contains(type)) continue;
+                UiElement ui = f.getAnnotation(UiElement.class);
+                if (ui != null && ui.ignore()) continue;
+                String display = ui != null && !ui.name().isBlank() ? ui.name() : f.getName();
+                PoLocator locator = findBy(f, type.equals("ElementsCollection")).orElse(null);
+                count += register(pageKey, c.getSimpleName(), f.getName(), display, locator);
             }
         }
         return count;
+    }
+
+    private static Optional<PoLocator> findBy(java.lang.reflect.Field f, boolean collection) {
+        org.openqa.selenium.support.FindBy fb = f.getAnnotation(org.openqa.selenium.support.FindBy.class);
+        if (fb == null) return Optional.empty();
+        Map<String, String> attrs = new HashMap<>();
+        putIfSet(attrs, "css", fb.css());
+        putIfSet(attrs, "id", fb.id());
+        putIfSet(attrs, "xpath", fb.xpath());
+        putIfSet(attrs, "name", fb.name());
+        putIfSet(attrs, "className", fb.className());
+        putIfSet(attrs, "tagName", fb.tagName());
+        putIfSet(attrs, "linkText", fb.linkText());
+        putIfSet(attrs, "partialLinkText", fb.partialLinkText());
+        if (!fb.using().isEmpty()) {
+            String key = switch (fb.how()) {
+                case CSS -> "css";
+                case ID, ID_OR_NAME -> "id";
+                case XPATH -> "xpath";
+                case NAME -> "name";
+                case CLASS_NAME -> "className";
+                case TAG_NAME -> "tagName";
+                case LINK_TEXT -> "linkText";
+                case PARTIAL_LINK_TEXT -> "partialLinkText";
+                default -> null;
+            };
+            if (key != null) attrs.putIfAbsent(key, fb.using());
+        }
+        return SelenideLocatorParser.fromFindBy(attrs, collection);
+    }
+
+    private static void putIfSet(Map<String, String> m, String key, String value) {
+        if (value != null && !value.isEmpty()) m.put(key, value);
+    }
+
+    /** Superclass name → qualified name using the child's imports and package. */
+    private static String resolveQualifiedName(String name, CompilationUnit cu) {
+        if (name.contains(".")) return name;
+        for (var imp : cu.getImports()) {
+            if (!imp.isStatic() && !imp.isAsterisk() && imp.getNameAsString().endsWith("." + name)) {
+                return imp.getNameAsString();
+            }
+        }
+        for (var imp : cu.getImports()) {
+            if (!imp.isStatic() && imp.isAsterisk() && load(imp.getNameAsString() + "." + name) != null) {
+                return imp.getNameAsString() + "." + name;
+            }
+        }
+        return cu.getPackageDeclaration().map(p -> p.getNameAsString() + ".").orElse("") + name;
+    }
+
+    private static Class<?> load(String qualifiedName) {
+        for (ClassLoader cl : new ClassLoader[]{Thread.currentThread().getContextClassLoader(),
+                JavaParserPageObjectScanner.class.getClassLoader()}) {
+            if (cl == null) continue;
+            try {
+                return Class.forName(qualifiedName, false, cl);
+            } catch (ClassNotFoundException | LinkageError ignored) {
+                // try the next loader
+            }
+        }
+        return null;
+    }
+
+    private static boolean hasSelenideFields(ClassOrInterfaceDeclaration cls) {
+        return cls.getFields().stream()
+                .anyMatch(f -> SELENIDE_ELEMENT_TYPES.contains(f.getElementType().asString()));
     }
 
     // ── PageKey resolution ────────────────────────────────────────────────────

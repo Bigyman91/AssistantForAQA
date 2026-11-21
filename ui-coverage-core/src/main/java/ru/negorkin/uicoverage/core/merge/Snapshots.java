@@ -37,10 +37,17 @@ public final class Snapshots {
 
     public static InventorySnapshot of(CoverageInventory inventory, String runId, int knownPagesTotal,
                                        double thresholdPages, double thresholdElements, boolean failOnThreshold) {
+        return of(inventory, runId, knownPagesTotal, thresholdPages, thresholdElements, failOnThreshold, List.of());
+    }
+
+    public static InventorySnapshot of(CoverageInventory inventory, String runId, int knownPagesTotal,
+                                       double thresholdPages, double thresholdElements, boolean failOnThreshold,
+                                       List<String> unmappedPageObjects) {
         List<InventorySnapshot.Entry> entries = inventory.allEntries().stream().map(Snapshots::entry).toList();
         List<String> visited = inventory.visitedPages().stream().map(PageKey::getTemplate).sorted().toList();
         return new InventorySnapshot(runId == null ? "" : runId, ProcessHandle.current().pid(), Instant.now().toString(),
-                knownPagesTotal, thresholdPages, thresholdElements, failOnThreshold, visited, entries);
+                knownPagesTotal, thresholdPages, thresholdElements, failOnThreshold, visited, entries,
+                unmappedPageObjects);
     }
 
     private static InventorySnapshot.Entry entry(CoverageEntry e) {
@@ -101,6 +108,11 @@ public final class Snapshots {
     }
 
     // ── merge ────────────────────────────────────────────────────────────────
+
+    /** Union of the unmapped PageObject classes reported by the snapshots. */
+    public static List<String> unmapped(List<InventorySnapshot> snapshots) {
+        return snapshots.stream().flatMap(s -> s.unmappedPageObjects().stream()).distinct().sorted().toList();
+    }
 
     public static CoverageInventory merge(List<InventorySnapshot> snapshots) {
         CoverageInventory inventory = new CoverageInventory();

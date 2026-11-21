@@ -92,6 +92,7 @@ public final class UiCoverage {
                 ? new JavaParserPageObjectScanner(po.scanPaths.stream().map(Path::of).toList(), po.basePackages,
                         po.followInheritance, po.maxInheritanceDepth, config.pages, normalizer, inventory, registry)
                 : null;
+        if (pageObjectScanner != null) pageObjectScanner.setWarnOnUnannotated(po.warnOnUnannotated);
     }
 
     // ── lifecycle of the global instance ─────────────────────────────────────
@@ -203,7 +204,8 @@ public final class UiCoverage {
      */
     public synchronized CoverageReport finish() {
         boolean forked = !config.runId.isBlank();
-        CoverageReport report = forked ? mergedReport() : writeReport(calculator.calculate(inventory));
+        CoverageReport report = forked ? mergedReport()
+                : writeReport(calculator.calculate(inventory).withUnmappedPageObjects(unmappedPageObjects()));
 
         for (RunFinishedListener l : runListeners) {
             try {
@@ -227,12 +229,18 @@ public final class UiCoverage {
         Path raw = Path.of(config.outputDir).resolve(Snapshots.RAW_DIR);
         return Snapshots.withLock(raw, () -> {
             Snapshots.write(Snapshots.of(inventory, config.runId, config.knownPages.size(),
-                    config.thresholds.pages, config.thresholds.elements, config.thresholds.failOnThreshold),
+                    config.thresholds.pages, config.thresholds.elements, config.thresholds.failOnThreshold,
+                    unmappedPageObjects()),
                     raw.resolve(snapshotFile));
             List<InventorySnapshot> all = Snapshots.readAll(raw, config.runId);
             LOG.info("[UiCoverage] Run {}: merging {} snapshot(s).", config.runId, all.size());
-            return writeReport(calculator.calculate(Snapshots.merge(all)));
+            return writeReport(calculator.calculate(Snapshots.merge(all))
+                    .withUnmappedPageObjects(Snapshots.unmapped(all)));
         });
+    }
+
+    private List<String> unmappedPageObjects() {
+        return pageObjectScanner == null ? List.of() : pageObjectScanner.unmappedClasses();
     }
 
     private CoverageReport writeReport(CoverageReport report) {

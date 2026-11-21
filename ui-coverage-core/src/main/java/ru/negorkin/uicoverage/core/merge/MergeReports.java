@@ -53,7 +53,8 @@ public final class MergeReports {
         InventorySnapshot first = snapshots.get(0);
         int knownPages = snapshots.stream().mapToInt(InventorySnapshot::knownPagesTotal).max().orElse(0);
 
-        CoverageReport report = new CoverageCalculator(knownPages).calculate(inventory);
+        CoverageReport report = new CoverageCalculator(knownPages).calculate(inventory)
+                .withUnmappedPageObjects(Snapshots.unmapped(snapshots));
         new JsonReportWriter(outputDir).write(report);
         new HtmlReportWriter(outputDir).write(report);
         new CoverageThresholdChecker(first.thresholdPages(), first.thresholdElements(), first.failOnThreshold())

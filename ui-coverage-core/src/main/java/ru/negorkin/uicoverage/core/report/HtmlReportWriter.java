@@ -58,6 +58,9 @@ public class HtmlReportWriter {
                 .replace("{{INTERACT_PCT}}",     pct(s.getInteractionPercent()))
                 .replace("{{INTERACT_COLOR}}",   colorClass(s.getInteractionPercent(), 60, 40))
                 .replace("{{VERIFY_PCT}}",       pct(s.getVerificationPercent()))
+                .replace("{{INTERACT_W}}",       pct(s.getInteractionPercentWeighted()))
+                .replace("{{VERIFY_W}}",         pct(s.getVerificationPercentWeighted()))
+                .replace("{{UNMAPPED}}",         unmapped(r.getUnmappedPageObjects()))
                 .replace("{{TOTAL_DECLARED}}",   str(s.getTotalDeclared()))
                 .replace("{{TOTAL_OBSERVED}}",   str(s.getTotalObserved()))
                 .replace("{{TOUCHED}}",          str(s.getTouched()))
@@ -89,6 +92,14 @@ public class HtmlReportWriter {
                 + "<td>" + esc(e.getState()) + "</td>"
                 + "<td>" + esc(e.getSelectorResolution()) + "</td>"
                 + "</tr>";
+    }
+
+    private String unmapped(java.util.List<String> classes) {
+        if (classes.isEmpty()) return "";
+        return "<h2>Unmapped PageObjects</h2><p>Selenide fields, but no <code>@Page</code> / <code>@Fragment</code> "
+                + "/ <code>ui-coverage.pages</code> mapping — not counted:</p><ul>"
+                + classes.stream().map(c -> "<li><code>" + esc(c) + "</code></li>").collect(Collectors.joining())
+                + "</ul>";
     }
 
     // ── template ──────────────────────────────────────────────────────────────

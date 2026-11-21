@@ -15,6 +15,8 @@ public final class CoverageReport {
     private final Summary        summary;
     private final List<PageCoverage> pages;
     private final List<ElementCoverage> weakElements;
+    /** PageObject classes with Selenide fields but no @Page / @Fragment / pages: mapping. */
+    private final List<String>   unmappedPageObjects;
 
     public CoverageReport(Instant generatedAt, Summary summary,
                           List<PageCoverage> pages,
@@ -23,12 +25,27 @@ public final class CoverageReport {
         this.summary      = summary;
         this.pages        = List.copyOf(pages);
         this.weakElements = List.copyOf(weakElements);
+        this.unmappedPageObjects = List.of();
+    }
+
+    private CoverageReport(CoverageReport base, List<String> unmapped) {
+        this.generatedAt  = base.generatedAt;
+        this.summary      = base.summary;
+        this.pages        = base.pages;
+        this.weakElements = base.weakElements;
+        this.unmappedPageObjects = List.copyOf(unmapped);
+    }
+
+    /** Same report listing PageObject classes that could not be mapped to a page. */
+    public CoverageReport withUnmappedPageObjects(List<String> unmapped) {
+        return new CoverageReport(this, unmapped == null ? List.of() : unmapped);
     }
 
     public Instant           getGeneratedAt()  { return generatedAt; }
     public Summary           getSummary()      { return summary; }
     public List<PageCoverage> getPages()       { return pages; }
     public List<ElementCoverage> getWeakElements() { return weakElements; }
+    public List<String>      getUnmappedPageObjects() { return unmappedPageObjects; }
 
     // ── Summary ───────────────────────────────────────────────────────────────
 
@@ -44,6 +61,9 @@ public final class CoverageReport {
         private final double pagesCoveragePercent;
         private final double interactionPercent;
         private final double verificationPercent;
+        /** Interacted elements / all elements, over all pages (the plain average above weights pages equally). */
+        private final double interactionPercentWeighted;
+        private final double verificationPercentWeighted;
 
         public Summary(int totalPages, int visitedPages,
                        int totalDeclared, int totalObserved,
@@ -51,7 +71,9 @@ public final class CoverageReport {
                        int ghostObserved, int declaredNeverInDom,
                        double pagesCoveragePercent,
                        double interactionPercent,
-                       double verificationPercent) {
+                       double verificationPercent,
+                       double interactionPercentWeighted,
+                       double verificationPercentWeighted) {
             this.totalPages            = totalPages;
             this.visitedPages          = visitedPages;
             this.totalDeclared         = totalDeclared;
@@ -63,6 +85,8 @@ public final class CoverageReport {
             this.pagesCoveragePercent  = pagesCoveragePercent;
             this.interactionPercent    = interactionPercent;
             this.verificationPercent   = verificationPercent;
+            this.interactionPercentWeighted  = interactionPercentWeighted;
+            this.verificationPercentWeighted = verificationPercentWeighted;
         }
 
         public int    getTotalPages()           { return totalPages; }
@@ -76,5 +100,7 @@ public final class CoverageReport {
         public double getPagesCoveragePercent() { return pagesCoveragePercent; }
         public double getInteractionPercent()   { return interactionPercent; }
         public double getVerificationPercent()  { return verificationPercent; }
+        public double getInteractionPercentWeighted()  { return interactionPercentWeighted; }
+        public double getVerificationPercentWeighted() { return verificationPercentWeighted; }
     }
 }

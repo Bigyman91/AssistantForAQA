@@ -40,11 +40,12 @@
   <div class="card">
     <div class="card-label">Element interaction</div>
     <div class="card-value {{INTERACT_COLOR}}">{{INTERACT_PCT}}%</div>
-    <div class="card-sub">threshold 60%</div>
+    <div class="card-sub">average over pages · weighted {{INTERACT_W}}%</div>
   </div>
   <div class="card">
     <div class="card-label">Element verification</div>
     <div class="card-value">{{VERIFY_PCT}}%</div>
+    <div class="card-sub">average over pages · weighted {{VERIFY_W}}%</div>
   </div>
   <div class="card">
     <div class="card-label">Declared (PO)</div>
@@ -78,6 +79,8 @@
     {{PAGES_ROWS}}
   </tbody>
 </table>
+
+{{UNMAPPED}}
 
 <h2>Uncovered / notable elements</h2>
 <table>

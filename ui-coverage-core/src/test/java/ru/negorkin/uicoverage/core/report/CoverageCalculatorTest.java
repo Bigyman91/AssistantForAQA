@@ -131,4 +131,30 @@ public class CoverageCalculatorTest {
         CoverageThresholdChecker checker = new CoverageThresholdChecker(80, 80, false);
         assertThatNoException().isThrownBy(() -> checker.check(report));
     }
+
+    @Test
+    public void weightedInteractionCountsElementsNotPages() {
+        CoverageInventory inv = new CoverageInventory();
+        PageKey small = new PageKey("/small"), big = new PageKey("/big");
+        Selector a = Selector.ofId("a");
+        inv.merge(DiscoveredElement.builder(small, a, Origin.PAGE_OBJECT).build(), Origin.PAGE_OBJECT);
+        inv.markTouched(new ElementKey(small, a), InteractionType.INTERACTED);
+        for (String id : new String[]{"b", "c", "d"}) {
+            inv.merge(DiscoveredElement.builder(big, Selector.ofId(id), Origin.PAGE_OBJECT).build(), Origin.PAGE_OBJECT);
+        }
+        CoverageReport.Summary s = new CoverageCalculator(2).calculate(inv).getSummary();
+        assertThat(s.getInteractionPercent()).as("average over pages: (100 + 0) / 2").isEqualTo(50.0);
+        assertThat(s.getInteractionPercentWeighted()).as("1 of 4 elements").isEqualTo(25.0);
+    }
+
+    @Test
+    public void unmappedPageObjectsAppearInReports() throws java.io.IOException {
+        CoverageReport report = new CoverageCalculator(1).calculate(buildInventory())
+                .withUnmappedPageObjects(java.util.List.of("ru.example.HelperWidget"));
+        assertThat(report.getUnmappedPageObjects()).containsExactly("ru.example.HelperWidget");
+        java.nio.file.Path dir = java.nio.file.Files.createTempDirectory("uicov-html");
+        String html = java.nio.file.Files.readString(new HtmlReportWriter(dir).write(report));
+        assertThat(html).contains("Unmapped PageObjects", "ru.example.HelperWidget", "weighted")
+                        .doesNotContain("threshold 60%");
+    }
 }
