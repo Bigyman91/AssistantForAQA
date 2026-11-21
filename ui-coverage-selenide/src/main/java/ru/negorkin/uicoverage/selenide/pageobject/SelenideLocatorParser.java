@@ -126,6 +126,9 @@ public final class SelenideLocatorParser {
             case "byLinkText", "linkText" -> Step.xpath(".//a[normalize-space(.)=" + xlit(a0) + "]", first);
             case "byPartialLinkText", "partialLinkText" ->
                     Step.xpath(".//a[contains(normalize-space(.), " + xlit(a0) + ")]", first);
+            case "shadowCss"         -> args.size() < 2 ? null
+                    : Step.shadowCss(args.subList(1, args.size()), a0, first);
+            case "shadowDeepCss"     -> Step.shadowDeep(a0, first);
             default -> null;
         };
     }

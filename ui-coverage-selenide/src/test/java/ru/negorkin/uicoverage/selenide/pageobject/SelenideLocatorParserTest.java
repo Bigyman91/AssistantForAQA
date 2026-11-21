@@ -45,6 +45,10 @@ public class SelenideLocatorParserTest {
                         PoLocator.of(Step.xpath(".//h2[text()[normalize-space(.)='Title']]", true))},
                 {"$$(byClassName(\"row\"))",           PoLocator.of(Step.css(".row", false))},
                 {"$(byText(\"Don't\"))",               PoLocator.of(Step.xpath(".//*[text()[normalize-space(.)=\"Don't\"]]", true))},
+                {"$(shadowCss(\"button\", \"#rating\"))", PoLocator.of(Step.shadowCss(java.util.List.of("#rating"), "button", true))},
+                {"$$(Selectors.shadowCss(\"li\", \"x-app\", \"x-list\"))",
+                        PoLocator.of(Step.shadowCss(java.util.List.of("x-app", "x-list"), "li", false))},
+                {"$(shadowDeepCss(\".inner\"))", PoLocator.of(Step.shadowDeep(".inner", true))},
         };
     }
 

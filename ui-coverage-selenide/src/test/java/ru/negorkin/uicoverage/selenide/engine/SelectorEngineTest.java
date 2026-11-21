@@ -258,6 +258,22 @@ public class SelectorEngineTest {
     }
 
     @Test
+    public void shadowLocatorsFindElementsInsideShadowRoots() {
+        Map<String, PoLocator> locators = Map.of(
+                "shadow", PoLocator.of(Step.shadowCss(List.of("#widget"), "button.inner", true)),
+                "deep",   PoLocator.of(Step.shadowDeep("button.inner", false)),
+                "wrong",  PoLocator.of(Step.shadowCss(List.of("#nope"), "button", true)));
+        Map<String, LocatorMatch> m = engine.matchLocators(driver(), locators);
+        assertThat(m.get("shadow")).isEqualTo(new LocatorMatch(1, 1));
+        assertThat(m.get("deep")).isEqualTo(new LocatorMatch(1, 1));
+        assertThat(m.get("wrong").isPresent()).isFalse();
+
+        WebElement inner = (WebElement) ((JavascriptExecutor) driver()).executeScript(
+                "return document.getElementById('widget').shadowRoot.querySelector('button')");
+        assertThat(engine.resolve(driver(), inner, locators).locatorIds()).containsExactlyInAnyOrder("shadow", "deep");
+    }
+
+    @Test
     public void resolveReportsEveryLocatorPointingToElement() {
         Map<String, PoLocator> locators = Map.of(
                 "first",  css("tr button"),

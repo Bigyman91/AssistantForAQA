@@ -12,3 +12,6 @@ target/
 
 # Logs
 *.log
+
+# Selenide screenshots / page sources of failed browser tests
+build/

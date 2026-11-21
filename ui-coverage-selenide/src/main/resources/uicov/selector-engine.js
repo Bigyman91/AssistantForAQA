@@ -572,6 +572,29 @@
 
     // ── PageObject locators ──────────────────────────────────────────────────
 
+    /** Selenide shadowCss: "host1 >>> host2 >>> target" — every matching host at each level. */
+    function shadowAll(value, root) {
+        var parts = value.split(" >>> "), roots = [root];
+        for (var i = 0; i < parts.length - 1; i++) {
+            var next = [];
+            for (var r = 0; r < roots.length; r++) {
+                var hosts = roots[r].querySelectorAll(parts[i]);
+                for (var h = 0; h < hosts.length; h++) if (hosts[h].shadowRoot) next.push(hosts[h].shadowRoot);
+            }
+            roots = next;
+        }
+        var out = [];
+        for (var k = 0; k < roots.length; k++) out = out.concat(cssAll(parts[parts.length - 1], roots[k]));
+        return out;
+    }
+
+    /** Selenide shadowDeepCss: target anywhere, light DOM and all open shadow roots. */
+    function deepAll(css, root) {
+        var out = [];
+        collect(root, css, true, new Set(), out);
+        return out;
+    }
+
     /**
      * Evaluate a PageObject locator chain (Java: PoLocator) with Selenide semantics.
      * steps: [{kind: "CSS"|"XPATH"|"INDEX", value, firstOnly}]
@@ -588,7 +611,10 @@
             }
             var next = [], seen = new Set();
             for (var r = 0; r < cur.length; r++) {
-                var found = s.kind === "XPATH" ? xpathAll(s.value, cur[r]) : cssAll(s.value, cur[r]);
+                var found = s.kind === "XPATH" ? xpathAll(s.value, cur[r])
+                        : s.kind === "SHADOW_CSS" ? shadowAll(s.value, cur[r])
+                        : s.kind === "SHADOW_DEEP" ? deepAll(s.value, cur[r])
+                        : cssAll(s.value, cur[r]);
                 if (s.firstOnly) found = found.slice(0, 1);
                 for (var f = 0; f < found.length; f++) {
                     if (!seen.has(found[f])) { seen.add(found[f]); next.push(found[f]); }

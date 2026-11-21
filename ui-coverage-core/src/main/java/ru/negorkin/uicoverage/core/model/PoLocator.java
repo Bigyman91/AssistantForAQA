@@ -17,7 +17,14 @@ import java.util.stream.Collectors;
  */
 public record PoLocator(List<Step> steps) {
 
-    public enum Kind { CSS, XPATH, INDEX }
+    /**
+     * CSS / XPATH selector; INDEX into previous matches; SHADOW_CSS — Selenide {@code shadowCss(target, hosts...)},
+     * value {@code host1 >>> host2 >>> target}; SHADOW_DEEP — {@code shadowDeepCss(target)} across all shadow roots.
+     */
+    public enum Kind { CSS, XPATH, INDEX, SHADOW_CSS, SHADOW_DEEP }
+
+    /** Separator between shadow hosts and the target in a SHADOW_CSS step. */
+    public static final String SHADOW_SEPARATOR = " >>> ";
 
     /**
      * One step.
@@ -35,9 +42,20 @@ public record PoLocator(List<Step> steps) {
         public static Step css(String css, boolean firstOnly)     { return new Step(Kind.CSS, css, firstOnly); }
         public static Step xpath(String xpath, boolean firstOnly) { return new Step(Kind.XPATH, xpath, firstOnly); }
         public static Step index(int index)                       { return new Step(Kind.INDEX, Integer.toString(index), false); }
+        public static Step shadowCss(List<String> hosts, String target, boolean firstOnly) {
+            var parts = new java.util.ArrayList<>(hosts);
+            parts.add(target);
+            return new Step(Kind.SHADOW_CSS, String.join(SHADOW_SEPARATOR, parts), firstOnly);
+        }
+        public static Step shadowDeep(String target, boolean firstOnly) { return new Step(Kind.SHADOW_DEEP, target, firstOnly); }
 
         String display() {
-            return kind == Kind.INDEX ? "[" + value + "]" : value;
+            return switch (kind) {
+                case INDEX -> "[" + value + "]";
+                case SHADOW_CSS -> "shadow(" + value + ")";
+                case SHADOW_DEEP -> "deep(" + value + ")";
+                default -> value;
+            };
         }
     }
 
@@ -74,7 +92,8 @@ public record PoLocator(List<Step> steps) {
 
     /** Selector used as the inventory identity for this locator. */
     public Selector toSelector() {
-        return Selector.fromString(isSingleStep() ? steps.get(0).value() : display());
+        boolean plain = isSingleStep() && (steps.get(0).kind() == Kind.CSS || steps.get(0).kind() == Kind.XPATH);
+        return Selector.fromString(plain ? steps.get(0).value() : display());
     }
 
     @Override

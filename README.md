@@ -189,6 +189,19 @@ UiInspector.dump("orders");   // → target/ui-inspector/orders/
 После каждой навигации — полный скан; между действиями `MutationObserver` фиксирует появившиеся
 элементы, поэтому попадают и модалки-порталы, которые тест открыл и закрыл.
 
+**Из командной строки, без тестов:** `./mvnw -pl ui-coverage-inspector package` собирает
+`ui-coverage-inspector/target/ui-coverage-inspector-<version>-cli.jar`:
+
+```
+java -jar ui-coverage-inspector-0.1.0-SNAPSHOT-cli.jar --url https://app.example.com/login \
+     --do "type:#login=admin" --do "type:#password=secret" --do "click:button[type=submit]" \
+     --do "click:#open-filters" --out ./inspector --package my.pages
+```
+
+Шаги `--do` выполняются по порядку: `click:<css>`, `type:<css>=<text>`, `open:<url>`, `wait:<ms>`,
+`capture`. Всё, что появилось после шага (модалки, меню), попадает в результат; смена URL — новая
+страница. `--headed` показывает браузер, `--name` задаёт имя класса, `--help` — все опции.
+
 Что собирается: интерактивные элементы, включая скрытые в DOM модалки и открытый Shadow DOM.
 Селекторы — по приоритету `data-testid` → `id` (кроме сгенерированных `:r1:`, `ember12`…) → `name` /
 `aria-label` / `placeholder` → текст (`normalize-space()`) → `label` → скоуп модалки/формы →
@@ -281,7 +294,7 @@ ui-coverage-example-junit5/       Пример: JUnit 5 без Spring
 - **Вычисляемые селекторы** `$("btn#" + id)`, константы, `parent()` / `closest()` не извлекаются статически — поле попадает в инвентарь с типом `FIELD_NAME`, помечается `selectorResolution: dynamic` и не сопоставляется с DOM.
 - **Базовые классы без исходников** (из jar) читаются через рефлексию: поля с `@FindBy` получают локатор, поля с `$(...)` в инициализаторе — только `dynamic` (инициализатор не виден без исходников).
 - **Классы с полями Selenide без `@Page` / `@Fragment`** (и не являющиеся базовыми для размеченных) не считаются — они перечислены в отчёте в разделе «Unmapped PageObjects» и в логе (`page-objects.warn-on-unannotated`).
-- **Shadow DOM** собирается инспектором (`shadowCss`), но в отчёте покрытия поля с `shadowCss` пока не сопоставляются. **iframe** не поддерживается.
+- **Shadow DOM:** поля с `shadowCss(...)` / `shadowDeepCss(...)` сопоставляются; DOM-скан покрытия сам в shadow roots не заходит — незадекларированные элементы внутри них не попадают в OBSERVED. **iframe** не поддерживается.
 - **Элементы, появившиеся после навигации** (модалки, SPA без смены URL) в режиме по умолчанию учитываются, только когда тест их коснулся; с `scan-on: EVERY_ACTION` — сразу после действия, которое их показало.
 - **Накладные расходы:** ~3 мс на команду Selenide (одно обращение к браузеру). На синтетической локальной странице это ~22% времени прогона (`OverheadBenchmark` в `ui-coverage-example-plain`); на реальном приложении, где шаг теста длится сотни миллисекунд, — единицы процентов.
 - **Allure-attachment** — запланирован.
