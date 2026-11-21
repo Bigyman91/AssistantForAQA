@@ -112,10 +112,14 @@ public class DomInventoryScanner {
     /**
      * Inventory keys for an element a test is interacting with: every PageObject field that
      * locates it, or — if none — a single attribute-based key (a GHOST candidate).
+     *
+     * <p>Empty when the element cannot be described (stale after a reload, no JS): nothing is
+     * recorded rather than an invented key. Selenide retries the command on a fresh element,
+     * and that attempt is recorded.</p>
      */
     public List<ElementKey> resolveElements(WebDriver driver, PageKey pageKey, WebElement element) {
         if (!(driver instanceof JavascriptExecutor)) {
-            return List.of(resolver.fromAttributes(pageKey, Map.of()));
+            return List.of();
         }
         try {
             Indexed po = index(pageKey);
@@ -131,11 +135,12 @@ public class DomInventoryScanner {
             if (r.element() != null) {
                 return List.of(resolver.fromAttributes(pageKey, r.element().attributes()));
             }
-            LOG.warn("[UiCoverage] resolveElements: engine returned no description");
+            LOG.debug("[UiCoverage] resolveElements: engine returned no description");
         } catch (Exception e) {
-            LOG.warn("[UiCoverage] Could not resolve element via JS: {}", e.toString());
+            // typically StaleElementReferenceException during a page reload
+            LOG.debug("[UiCoverage] Could not resolve element via JS: {}", e.toString());
         }
-        return List.of(new ElementKey(pageKey, Selector.fromString("unknown")));
+        return List.of();
     }
 
     // ── helpers ───────────────────────────────────────────────────────────────

@@ -48,7 +48,34 @@ public class UiCoverageProperties {
 
     private Thresholds thresholds = new Thresholds();
 
+    private Inspector inspector = new Inspector();
+
     // ── nested groups ─────────────────────────────────────────────────────────
+
+    /** Passive inspection: collect page elements with selectors and generate PageObject drafts. */
+    public static class Inspector {
+        /** Off by default: inspection adds a full-page scan per navigation. */
+        private boolean enabled = false;
+        /** Output directory; blank → {@code <output-dir>/inspector}. */
+        private String outputDir = "";
+        /** Package of the generated PageObject classes. */
+        private String basePackage = "generated.pages";
+        /** CSS for elements to collect; blank → interactive elements (engine default). */
+        private String elementSelector = "";
+        /** CSS of elements to skip. */
+        private List<String> ignoreSelectors = List.of();
+
+        public boolean isEnabled()                       { return enabled; }
+        public void    setEnabled(boolean v)              { this.enabled = v; }
+        public String  getOutputDir()                     { return outputDir; }
+        public void    setOutputDir(String v)             { this.outputDir = v; }
+        public String  getBasePackage()                   { return basePackage; }
+        public void    setBasePackage(String v)           { this.basePackage = v; }
+        public String  getElementSelector()               { return elementSelector; }
+        public void    setElementSelector(String v)       { this.elementSelector = v; }
+        public List<String> getIgnoreSelectors()          { return ignoreSelectors; }
+        public void    setIgnoreSelectors(List<String> v) { this.ignoreSelectors = v; }
+    }
 
     public static class PageObjects {
         private boolean enabled = true;
@@ -113,4 +140,6 @@ public class UiCoverageProperties {
     public void   setPages(Map<String, String> v)     { this.pages = v; }
     public Thresholds getThresholds()                 { return thresholds; }
     public void   setThresholds(Thresholds v)         { this.thresholds = v; }
+    public Inspector getInspector()                   { return inspector; }
+    public void   setInspector(Inspector v)           { this.inspector = v; }
 }

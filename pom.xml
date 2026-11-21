@@ -20,6 +20,7 @@
     <modules>
         <module>ui-coverage-core</module>
         <module>ui-coverage-selenide</module>
+        <module>ui-coverage-inspector</module>
         <module>ui-coverage-spring-boot-starter</module>
         <module>ui-coverage-example</module>
     </modules>
@@ -49,6 +50,11 @@
             <dependency>
                 <groupId>ru.negorkin</groupId>
                 <artifactId>ui-coverage-selenide</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>ru.negorkin</groupId>
+                <artifactId>ui-coverage-inspector</artifactId>
                 <version>${project.version}</version>
             </dependency>
             <dependency>

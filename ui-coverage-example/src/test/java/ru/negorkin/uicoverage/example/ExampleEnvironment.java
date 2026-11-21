@@ -20,7 +20,7 @@ import java.net.InetSocketAddress;
  */
 final class ExampleEnvironment {
 
-    static final String[] PAGES = {"/demo.html", "/catalog.html"};
+    static final String[] PAGES = {"/demo.html", "/catalog.html", "/orders.html"};
 
     private static ConfigurableApplicationContext context;
     private static String baseUrl;

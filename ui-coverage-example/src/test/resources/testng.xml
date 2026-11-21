@@ -8,6 +8,7 @@
         <classes>
             <class name="ru.negorkin.uicoverage.example.DemoCoverageTest"/>
             <class name="ru.negorkin.uicoverage.example.CatalogCoverageTest"/>
+            <class name="ru.negorkin.uicoverage.example.InspectorTest"/>
         </classes>
     </test>
 </suite>

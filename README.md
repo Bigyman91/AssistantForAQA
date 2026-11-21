@@ -68,22 +68,32 @@ ui-coverage:
 
 | Источник | Что даёт |
 |---|---|
-| **PageObject-скан** | Все `SelenideElement`/`ElementsCollection` поля в классах с `@Page` |
+| **PageObject-скан** | Все `SelenideElement`/`ElementsCollection` поля в классах с `@Page` / `@Fragment` |
 | **DOM-скан** | Интерактивные элементы, реально отрисованные в браузере во время прогона |
 
-Каждый элемент получает один из четырёх статусов:
+Поля PageObject ищутся **в браузере их собственными локаторами** — поэтому сопоставляются любые
+селекторы: классы, атрибуты, XPath, цепочки `$(".form").$("button")`, `$$(".row").get(2)`,
+`byText`, `withText`, `byAttribute`, `By.*`, `@FindBy`. Не извлекаются только вычисляемые
+селекторы (константы, конкатенация) — см. «Ограничения».
+
+Каждый элемент получает один из статусов:
 
 | Статус | Значение |
 |---|---|
-| `COVERED` | Задекларирован в PageObject, виден в DOM, тест коснулся |
-| `UNCOVERED_DECLARED` | Задекларирован в PageObject, тест не коснулся — **главная цель** |
-| `GHOST` | Тест коснулся, но PageObject не декларирует |
+| `COVERED` | Задекларирован в PageObject, тест коснулся |
+| `UNCOVERED_DECLARED` | Задекларирован, отрисовывался, тест не коснулся — **главная цель** |
 | `NEVER_IN_DOM` | Задекларирован, но ни разу не отрисовался |
+| `GHOST` | Тест коснулся, но PageObject не декларирует |
+| `OBSERVED` | Только виден DOM-сканом: не задекларирован и не тронут |
 
 Уровни покрытия (от мелкого к глубокому):
 - `VISITED` — страница открыта
-- `INTERACTED` — был клик, ввод текста, очистка поля, submit
-- `VERIFIED` — было чтение состояния: getText, getAttribute, isDisplayed, isEnabled
+- `INTERACTED` — `click`, `setValue`, `selectOption`, `press*`, `hover`, `clear`, `submit`…
+- `VERIFIED` — `should*`, `getText`, `val()`, `is*`, `exists`…
+
+Уровень определяется по **команде Selenide**, а не по внутренним вызовам WebDriver: проверка
+видимости, которую Selenide делает перед кликом, не превращает клик в проверку. Элемент
+считается один раз за команду (поллинг `should*` не накручивает счётчик).
 
 ---
 
@@ -141,6 +151,59 @@ public class HeaderComponent {
 | `ui-coverage.thresholds.pages` | `0` | Минимальный % покрытых страниц |
 | `ui-coverage.thresholds.elements` | `0` | Минимальный % interaction-покрытия |
 | `ui-coverage.thresholds.fail-on-threshold` | `false` | Роняет сборку при нарушении порога |
+| `ui-coverage.inspector.enabled` | `false` | Пассивный инспектор (см. ниже) |
+| `ui-coverage.inspector.output-dir` | `<output-dir>/inspector` | Куда писать результат инспектора |
+| `ui-coverage.inspector.base-package` | `generated.pages` | Пакет сгенерированных PageObject |
+| `ui-coverage.inspector.ignore-selectors` | `[]` | CSS элементов, которые инспектор пропускает |
+
+---
+
+## Инспектор и генерация PageObject
+
+Собирает элементы страниц с проверенными CSS и XPath и генерирует черновики PageObject.
+
+**Из теста, одной строкой:**
+
+```java
+Selenide.open("/orders");
+UiInspector.dump("orders");   // → target/ui-inspector/orders/
+```
+
+**Пассивно во время обычного прогона:** `-Dui-coverage.inspector.enabled=true` (или в `application.yml`).
+После каждой навигации — полный скан; между действиями `MutationObserver` фиксирует появившиеся
+элементы, поэтому попадают и модалки-порталы, которые тест открыл и закрыл.
+
+Что собирается: интерактивные элементы, включая скрытые в DOM модалки и открытый Shadow DOM.
+Селекторы — по приоритету `data-testid` → `id` (кроме сгенерированных `:r1:`, `ember12`…) → `name` /
+`aria-label` / `placeholder` → текст (`normalize-space()`) → `label` → скоуп модалки/формы →
+индекс (помечается как хрупкий). Каждый селектор проверяется в браузере: находит ровно свой элемент.
+
+Результат:
+
+```
+elements.json                      элементы, селекторы, модалки, сравнение с PageObject
+elements.md                        таблицы: контейнер | имя | CSS | XPath | стабильность | в PageObject
+pageobjects/generated/pages/*.java @Page-класс страницы + @Fragment на каждую модалку
+```
+
+```java
+@Page(url = "/orders.html")
+public class OrdersPage {
+    @UiElement(name = "Телефон")
+    public final SelenideElement telefonInput = $x("//label[normalize-space()='Телефон']/following::input[1]");
+    @UiElement(name = "Создать")
+    public final SelenideElement createOrderButton = $("[data-testid=\"create-order\"]");
+    // 3 similar elements
+    @UiElement(name = "Открыть")
+    public final ElementsCollection otkrytButtons = $$x("//button[normalize-space()='Открыть']");
+    @UiElement(name = "Оценить")
+    public final SelenideElement otsenitButton = $(shadowCss("button", "#rating"));
+}
+```
+
+Если для страницы уже есть PageObject, в `elements.md` появляется раздел «Сравнение с PageObject»:
+элементы, которых нет ни в одном поле (кандидаты на добавление), и поля, которые ни разу не нашлись
+на странице. Существующий код не изменяется.
 
 ---
 
@@ -159,16 +222,20 @@ public class HeaderComponent {
 
 ```
 ui-coverage-core/                 Доменная модель, нормализаторы, калькулятор, writers
-ui-coverage-selenide/             Selenide listener, DOM-сканер, PageObject-сканер, TestNG listener
+ui-coverage-selenide/             selector-engine.js, слушатели, DOM-сканер, PageObject-сканер, TestNG listener
+ui-coverage-inspector/            Инспектор элементов и генерация PageObject
 ui-coverage-spring-boot-starter/  Spring Boot autoconfiguration и @ConfigurationProperties
-ui-coverage-example/              Демо-тесты на локальной HTML-странице
+ui-coverage-example/              Демо-тесты на локальных HTML-страницах
 ```
+
+Сборка: `./mvnw verify` (нужен Chrome — браузерные тесты идут в headless-режиме).
 
 ---
 
 ## Ограничения
 
-- **Динамические селекторы** `$("btn#" + id)` не извлекаются статически — поле попадает в инвентарь с типом `FIELD_NAME` и помечается `selectorResolution: dynamic`.
-- **Родители без исходников** (библиотечные базовые классы) сканируются через рефлексию, которая видит `@FindBy`, но не аргументы `$()`.
-- **iframe и Shadow DOM** требуют дополнительного переключения контекста — будет добавлено в следующей итерации.
-- **Allure-attachment** — запланирован во второй итерации.
+- **Вычисляемые селекторы** `$("btn#" + id)`, константы, `parent()` / `closest()` не извлекаются статически — поле попадает в инвентарь с типом `FIELD_NAME`, помечается `selectorResolution: dynamic` и не сопоставляется с DOM.
+- **Родители без исходников** (базовые классы из jar) не сканируются: их поля не попадают в инвентарь.
+- **Shadow DOM** собирается инспектором (`shadowCss`), но в отчёте покрытия поля с `shadowCss` пока не сопоставляются. **iframe** не поддерживается.
+- **Элементы, появившиеся после навигации** (модалки, SPA без смены URL), учитываются в покрытии, только когда тест их коснулся.
+- **Allure-attachment** — запланирован.

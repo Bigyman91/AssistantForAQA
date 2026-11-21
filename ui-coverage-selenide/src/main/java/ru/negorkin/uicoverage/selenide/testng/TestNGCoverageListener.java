@@ -7,6 +7,8 @@ import org.testng.*;
 import ru.negorkin.uicoverage.core.inventory.CoverageInventory;
 import ru.negorkin.uicoverage.core.inventory.CoverageRecorder;
 import ru.negorkin.uicoverage.core.report.*;
+import org.openqa.selenium.support.events.WebDriverListener;
+import ru.negorkin.uicoverage.selenide.lifecycle.RunFinishedListener;
 import ru.negorkin.uicoverage.selenide.listener.CoverageWebDriverListener;
 import ru.negorkin.uicoverage.selenide.listener.SelenideCommandContext;
 import ru.negorkin.uicoverage.selenide.listener.SelenideCoverageListener;
@@ -76,6 +78,14 @@ public class TestNGCoverageListener implements ISuiteListener, ITestListener {
             throw e;  // fail the build
         } catch (Exception e) {
             LOG.error("[UiCoverage] Error generating coverage report: " + e.getMessage());
+        } finally {
+            for (RunFinishedListener l : beans(RunFinishedListener.class)) {
+                try {
+                    l.onRunFinished();
+                } catch (Exception e) {
+                    LOG.error("[UiCoverage] {} failed on run finish: {}", l.getClass().getSimpleName(), e.toString());
+                }
+            }
         }
     }
 
@@ -117,6 +127,10 @@ public class TestNGCoverageListener implements ISuiteListener, ITestListener {
 
         WebDriverRunner.addListener(wdListener);
         SelenideCommandContext.onCommandEnd(wdListener::commandFinished);
+        // other modules (e.g. the inspector) contribute their own WebDriver listeners as beans
+        for (WebDriverListener extra : beans(WebDriverListener.class)) {
+            if (extra != wdListener) WebDriverRunner.addListener(extra);
+        }
         LOG.info("[UiCoverage] WebDriverListener registered via WebDriverRunner.");
         registered.set(true);
     }
@@ -129,13 +143,24 @@ public class TestNGCoverageListener implements ISuiteListener, ITestListener {
 
     private <T> T bean(Class<T> type) {
         try {
-            Class<?> holderClass = Class.forName(
-                    "ru.negorkin.uicoverage.starter.UiCoverageApplicationContextHolder");
-            Object ctx = holderClass.getMethod("getContext").invoke(null);
-            if (ctx instanceof org.springframework.context.ApplicationContext ac) {
+            if (context() instanceof org.springframework.context.ApplicationContext ac) {
                 return ac.getBean(type);
             }
         } catch (Exception ignored) {}
         return null;
+    }
+
+    private <T> java.util.Collection<T> beans(Class<T> type) {
+        try {
+            if (context() instanceof org.springframework.context.ApplicationContext ac) {
+                return ac.getBeansOfType(type).values();
+            }
+        } catch (Exception ignored) {}
+        return java.util.List.of();
+    }
+
+    private static Object context() throws ReflectiveOperationException {
+        Class<?> holderClass = Class.forName("ru.negorkin.uicoverage.starter.UiCoverageApplicationContextHolder");
+        return holderClass.getMethod("getContext").invoke(null);
     }
 }

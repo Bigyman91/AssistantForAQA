@@ -504,7 +504,9 @@
         if (text.length > MAX_TEXT) text = text.substring(0, MAX_TEXT);
         var ta = testIdAttr(el);
         var ctns = containersOf(el);
+        var label = labelOf(el);
         return {
+            labelText: label ? humanSpace(label.textContent) : "",
             tag: tagOf(el),
             testid: ta ? attr(el, ta) : "",
             testidAttr: ta || "",
@@ -658,6 +660,61 @@
         return { elements: elements, containers: containers, locators: matched.results };
     }
 
+    // ── observation (inspector) ──────────────────────────────────────────────
+
+    var OBSERVED_LIMIT = 5000;
+
+    /**
+     * Start recording interactive elements added to the document (idempotent per document).
+     * Elements are described + get selectors <b>when they appear</b>, so a portal modal that a test
+     * opens and closes again is still captured. opts: {selector, ignore: [], locators: [{id, steps}]}
+     * — locators are matched at the same moment (d.locators), for the same reason.
+     */
+    function observe(opts) {
+        if (window.__uicovObserver) return true;
+        opts = opts || {};
+        var selector = opts.selector || DEFAULT_ELEMENT_SELECTOR;
+        var ignore = opts.ignore || [];
+        var locators = opts.locators || [];
+        var seen = new WeakSet();
+        window.__uicovObserved = [];
+
+        function record(el) {
+            if (seen.has(el) || window.__uicovObserved.length >= OBSERVED_LIMIT) return;
+            seen.add(el);
+            if (tagOf(el) === "input" && lower(attr(el, "type")) === "hidden") return;
+            if (ignore.length && matchesAny(el, ignore)) return;
+            try {
+                var d = describe(el);
+                d.selectors = suggest(el);
+                d.locators = matchIds(el, locators);
+                window.__uicovObserved.push(d);
+            } catch (e) { /* element vanished mid-way */ }
+        }
+
+        window.__uicovObserver = new MutationObserver(function (mutations) {
+            for (var i = 0; i < mutations.length; i++) {
+                var added = mutations[i].addedNodes;
+                for (var j = 0; j < added.length; j++) {
+                    var n = added[j];
+                    if (n.nodeType !== 1) continue;
+                    if (n.matches(selector)) record(n);
+                    var inner = n.querySelectorAll(selector);
+                    for (var k = 0; k < inner.length; k++) record(inner[k]);
+                }
+            }
+        });
+        window.__uicovObserver.observe(document.documentElement, { childList: true, subtree: true });
+        return true;
+    }
+
+    /** Elements recorded by {@link observe} since the last drain. */
+    function drainObserved() {
+        var out = window.__uicovObserved || [];
+        window.__uicovObserved = [];
+        return out;
+    }
+
     window.__uicov = {
         version: VERSION,
         findAll: findAll,
@@ -671,6 +728,8 @@
         locate: locate,
         matchLocators: function (locators) { return matchLocators(locators).results; },
         resolve: resolve,
+        observe: observe,
+        drainObserved: drainObserved,
         isGeneratedId: isGeneratedId
     };
 })();

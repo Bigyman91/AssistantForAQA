@@ -85,6 +85,21 @@ public class SelectorEngine {
     }
 
     /**
+     * Start recording interactive elements added to the current document (idempotent per document;
+     * a new document after navigation needs a new call). Uses {@code elementSelector} and
+     * {@code ignoreSelectors} from {@code options}.
+     */
+    public void observe(WebDriver driver, ScanOptions options) {
+        call(driver, "observe(arguments[0])", options.toJs());
+    }
+
+    /** Elements (with selectors) that appeared since the last drain; empty if not observing. */
+    public List<ElementInfo> drainObserved(WebDriver driver) {
+        return JsValues.list(call(driver, "drainObserved()")).stream()
+                .map(ElementInfo::from).filter(Objects::nonNull).toList();
+    }
+
+    /**
      * Result of {@link #resolve}.
      *
      * @param element    description of the element (or of its {@code <select>} for an option)

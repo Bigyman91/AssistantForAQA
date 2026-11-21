@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8"/>
+<title>Заказы</title>
+<style>
+  .hidden { display: none; }
+  .portal { position: fixed; top: 20%; left: 30%; background: #fff; border: 1px solid #999; padding: 16px; }
+</style>
+</head>
+<body>
+<header>
+  <nav aria-label="Главное меню">
+    <a href="/orders">Заказы</a>
+    <a href="/profile">Профиль</a>
+  </nav>
+</header>
+
+<h1>Заказы</h1>
+
+<form aria-label="Новый заказ" onsubmit="return false">
+  <!-- generated id: the label is the only stable handle -->
+  <label for=":r1:">Телефон</label>
+  <input id=":r1:" type="tel"/>
+  <label>Комментарий <textarea name="comment"></textarea></label>
+  <input type="checkbox" id="urgent"/><label for="urgent">Срочно</label>
+  <button type="submit" data-testid="create-order">Создать</button>
+</form>
+
+<button type="button" id="open-filters">Фильтры</button>
+
+<!-- identical rows: only an index tells them apart -->
+<table>
+  <tr><td>Заказ 1</td><td><button type="button">Открыть</button></td></tr>
+  <tr><td>Заказ 2</td><td><button type="button">Открыть</button></td></tr>
+  <tr><td>Заказ 3</td><td><button type="button">Открыть</button></td></tr>
+</table>
+<button type="button" class="danger">Удалить</button>
+
+<!-- modal kept in the DOM, hidden until needed -->
+<div class="modal hidden" role="dialog" id="confirm-delete-918273">
+  <h2>Удалить заказ?</h2>
+  <button type="button">Удалить</button>
+  <button type="button">Отмена</button>
+</div>
+
+<!-- web component with an open shadow root -->
+<x-rating id="rating"></x-rating>
+
+<script>
+  document.getElementById('rating').attachShadow({ mode: 'open' }).innerHTML =
+      '<button type="button">Оценить</button>';
+
+  // portal modal: exists only while open (React/MUI style)
+  document.getElementById('open-filters').addEventListener('click', function () {
+    var portal = document.createElement('div');
+    portal.className = 'portal';
+    portal.setAttribute('role', 'dialog');
+    portal.setAttribute('aria-modal', 'true');
+    portal.innerHTML =
+        '<h2>Фильтры</h2>' +
+        '<input placeholder="Номер заказа"/>' +
+        '<select name="status"><option>Новый</option><option>Закрыт</option></select>' +
+        '<button type="button" class="apply">Применить</button>';
+    portal.querySelector('.apply').addEventListener('click', function () { portal.remove(); });
+    document.body.appendChild(portal);
+  });
+</script>
+</body>
+</html>

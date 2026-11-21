@@ -14,7 +14,8 @@
 ### Открытые проблемы
 - Без Spring-контекста нет ни слушателя, ни отчёта (шаг 4.2).
 - Нет JUnit 5, нет склейки параллельных форков (шаги 4.3, 4.4).
-- Элементы, появившиеся после навигации (модалки, SPA), не попадают в DOM-скан, пока их не тронули (шаг 4.1).
+- Элементы, появившиеся после навигации (модалки, SPA), не попадают в DOM-скан покрытия, пока их не тронули (шаг 4.1;
+  у инспектора уже есть `MutationObserver` — можно переиспользовать).
 
 ---
 
@@ -25,7 +26,7 @@
 | 0 ✅ | Гигиена проекта | 0.5 дня | git + CI |
 | 1 ✅ | Общий движок селекторов (`selector-engine.js`) | 2–3 дня | фундамент для шагов 2 и 3 |
 | 2 ✅ | Корректное сопоставление PO ↔ DOM | ~1 нед | честный отчёт на любых селекторах |
-| 3 | Инспектор + генерация PageObject | ~1 нед | связка «сгенерировал PO → видишь покрытие» → **v0.2** |
+| 3 ✅ | Инспектор + генерация PageObject | ~1 нед | связка «сгенерировал PO → видишь покрытие» → **v0.2** |
 | 4 | Остаток ядра: производительность, без Spring, JUnit 5, форки | ~1–1.5 нед | применимо на любом проекте → **v0.3** |
 | 5 | Ключевые фичи: визуальный отчёт, тест↔элемент, diff, Allure | 3–4 нед | **v1.0-кандидат** |
 | 6 | Глубокие метрики | 3–5 нед | состояния, аналитика, Playwright |
@@ -132,58 +133,66 @@ Java-фасад `ru.negorkin.uicoverage.selenide.engine.SelectorEngine`
 
 ---
 
-## Шаг 3. Инспектор + генерация PageObject
+## Шаг 3. Инспектор + генерация PageObject — ✅ готово (кроме CLI)
 
-Новый модуль `ui-coverage-inspector` (зависит от `ui-coverage-selenide`).
+Модуль `ui-coverage-inspector` (зависит от `ui-coverage-selenide`), пакет `ru.negorkin.uicoverage.inspector`.
 
 ### 3.1 Сбор элементов
-- **Скан страницы:** все интерактивные элементы, включая скрытые в DOM модалки
-  (`hidden: true`), Shadow DOM (рекурсивно по открытым `shadowRoot`).
-- **Пассивный сбор при прогоне тестов:** `MutationObserver` фиксирует узлы, появлявшиеся
-  между действиями → модалки-порталы (React/Vue/MUI/Ant), открытые тестами.
-  Выгрузка в `output-dir/inspector/`.
-- Группировка: страница → контейнер (page / modal «Заголовок» / form).
-- Определение коллекций: один и тот же структурный селектор → N узлов → `$$`.
-- *(Позже, опционально)* активный краулер: клик по `aria-haspopup`, `aria-controls`,
-  `data-bs-toggle=modal` → скан → `Esc`. Только по флагу, с белым списком триггеров и
-  чёрным списком по тексту («удалить», «оплатить», «выйти»).
+- `UiInspector.capture(driver)` — полный скан (`ScanOptions.inspector()`): видимые и скрытые в DOM
+  элементы (закрытые модалки), открытый Shadow DOM, список модалок с заголовками.
+- `UiInspector.drain(driver)` — элементы, появившиеся между действиями: `selector-engine.js`
+  `observe()/drainObserved()` (`MutationObserver`) описывает узел и строит селекторы **в момент
+  появления** → портал-модалка, открытая и закрытая тестом, всё равно попадает в результат.
+  При смене URL `drain` делает полный `capture`.
+- Группировка: страница → контейнер (страница / навигация / форма / модалка «Заголовок»).
+- Коллекции: элементы, различимые только индексом (`(//button[…])[n]`), → одно `ElementsCollection`.
+- *(Не делалось, опционально)* активный краулер по `aria-haspopup` / `data-bs-toggle`.
 
-### 3.2 Вывод
-- `elements.json` — машиночитаемо (для отчёта покрытия и CI);
-- `elements.md` / HTML-таблица: контейнер | имя | CSS | XPath | стабильность;
-- **Java PageObject:**
-  ```java
-  @Page(url = "/orders/{id}")
-  public class OrderPage {
-      @UiElement(name = "Сохранить")
-      private SelenideElement saveButton = $x("//button[normalize-space()='Сохранить']");
-      private SelenideElement email = $("input[name=\"email\"]");
-      private ElementsCollection orderItems = $$("[data-testid=\"order-item\"]");
-  }
+### 3.2 Вывод (`InspectionWriter`)
+- `elements.json`, `elements.md` (таблицы по контейнерам, стабильность, «в PageObject»).
+- `PageObjectGenerator`: `@Page`-класс + `@Fragment` на каждую модалку; `@UiElement(name)`;
+  CSS по умолчанию, XPath — когда CSS лишь структурный (class/type/tag), а текст/label
+  однозначны; `$(shadowCss(...))` для Shadow DOM; `// TODO: fragile locator` для хрупких.
+- `Names`: транслитерация, camelCase, суффиксы `Button/Link/Input/Checkbox/Radio/Select/
+  Textarea/Tab/MenuItem/Switch/Element`, дедупликация; у `<select>` имя не из текста опций.
 
-  @Fragment(of = "delete-order-dialog")
-  public class DeleteOrderDialog { ... }
-  ```
-  - `@Page(url)` — из текущего URL через `UrlNormalizer`;
-  - модалки → отдельные `@Fragment`-классы;
-  - имена полей: testid / aria-label / текст → camelCase + суффикс по типу
-    (`Button`, `Input`, `Link`, `Select`), транслитерация кириллицы, разрешение дублей;
-  - предпочтение CSS, XPath — когда нужен текст/скоуп;
-  - `fragile`-селекторы помечаются `// TODO: попросить data-testid`.
-
-### 3.3 Работа с существующими PO
-- Не перезаписывать: режим diff — «элементы на странице, которых нет в `OrderPage`»
-  (кандидаты на добавление) и «поля `OrderPage`, не найденные на странице».
-- Вывод в отдельный файл / консоль, существующий код не трогаем.
+### 3.3 Сравнение с существующими PageObject
+- Локаторы из `PageObjectRegistry` сверяются в браузере при скане и при появлении узла.
+- `PageInspection.undeclaredElements()` — кандидаты на добавление;
+  `missingFields()` — поля PO страницы, ни разу не найденные. Раздел в `elements.md`.
 
 ### 3.4 Запуск
-- Из теста: `UiInspector.dump("orders")` / аннотация на тесте;
-- Флагом прогона: `-Dui-coverage.inspector.enabled=true` (пассивный сбор);
-- CLI: `java -jar ui-coverage-inspector.jar --url https://… --out ./generated`
-  (открыть страницу, опционально логин-скрипт, скан).
+- Из теста: `UiInspector.dump("orders")` → `target/ui-inspector/orders/`.
+- Пассивно: `ui-coverage.inspector.enabled=true` → `UiInspectorAutoConfiguration`
+  (`UiInspector`, `InspectorWebDriverListener`, `InspectorRunListener`).
+- Расширяемость selenide-модуля: TestNG-слушатель регистрирует **все** бины `WebDriverListener`
+  и вызывает бины `RunFinishedListener` в конце прогона — инспектор подключается без зависимости
+  selenide → inspector.
+- **CLI не сделан** (`java -jar … --url`) → перенесён в шаг 4.
 
-**Готово:** на `demo.html` (с модалкой) генерируется PO, который компилируется, и
-example-тест на нём даёт корректный отчёт покрытия без ложных GHOST.
+### Тесты
+- `NamesTest` (6), `PageObjectGeneratorTest` (7) — без браузера.
+- `UiInspectorAutoConfigurationTest` (2) — бины только при `inspector.enabled=true`.
+  Попутно: в стартере не запускались TestNG-тесты (surefire выбирал JUnit Platform) — исправлено.
+- `InspectorTest` (example, `orders.html`: навигация, форма с label и сгенерированным id,
+  таблица одинаковых строк, скрытая модалка, портал-модалка, Shadow DOM):
+  пассивный сбор → генерация → **компиляция javac** → каждый локатор находит элемент →
+  скан покрытия на сгенерированных PO: **0 непокрытых интерактивных элементов, 0 GHOST**,
+  `@Fragment` попадает на `__global__` и виден DOM-сканом; сравнение с `CatalogPage`;
+  `UiInspector.dump(...)`.
+- **Найден и исправлен баг покрытия (нестабильный `DemoCoverageTest`):** при перезагрузке страницы
+  посреди команды (submit формы) элемент устаревал, и `resolveElements` записывал фантомное касание
+  `CSS:unknown`. Теперь неразрешимый элемент не записывается (Selenide повторит команду).
+  Регрессия: `DomInventoryScannerTest.staleElementAfterReloadResolvesToNothing`.
+- Отличие от критерия плана: проверка на отдельной `orders.html`, а не на `demo.html`
+  (на `demo.html` завязаны ожидания `DemoCoverageTest`).
+
+### Известные ограничения
+- Коллекция по индексному XPath может захватить одноимённый элемент вне группы
+  (например, кнопку «Удалить» в модалке) — генератор работает офлайн и не перепроверяет базу.
+- Поля с `shadowCss` компилируются, но парсер локаторов покрытия их пока не понимает (`dynamic`).
+- Элемент может задвоиться, если между захватами у него сменился лучший XPath
+  (уникальность изменилась из-за появившихся элементов).
 
 ---
 
@@ -218,6 +227,11 @@ example-тест на нём даёт корректный отчёт покры
 
 **Готово:** примеры TestNG+Spring, TestNG без Spring, JUnit 5; параллельный прогон
 (2 форка) → один корректный отчёт.
+
+### 4.6 CLI инспектора (из шага 3)
+- `java -jar ui-coverage-inspector.jar --url https://… --out ./generated`: открыть страницу,
+  опционально логин-скрипт, `capture` + запись. Сейчас есть только `UiInspector.dump(...)` из теста.
+- `shadowCss(...)` в парсере локаторов покрытия.
 
 ---
 

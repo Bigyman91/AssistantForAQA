@@ -1,0 +1,77 @@
+package ru.negorkin.uicoverage.selenide.dom;
+
+import com.codeborne.selenide.Configuration;
+import com.codeborne.selenide.Selenide;
+import com.codeborne.selenide.WebDriverRunner;
+import org.openqa.selenium.By;
+import org.openqa.selenium.WebDriver;
+import org.openqa.selenium.WebElement;
+import org.testng.annotations.AfterClass;
+import org.testng.annotations.BeforeClass;
+import org.testng.annotations.Test;
+import ru.negorkin.uicoverage.core.inventory.CoverageInventory;
+import ru.negorkin.uicoverage.core.inventory.PageObjectRegistry;
+import ru.negorkin.uicoverage.core.model.*;
+import ru.negorkin.uicoverage.core.normalize.ElementKeyResolver;
+import ru.negorkin.uicoverage.selenide.engine.SelectorEngine;
+
+import java.util.List;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+public class DomInventoryScannerTest {
+
+    private static final PageKey PAGE = new PageKey("/fixture");
+
+    private String fixtureUrl;
+    private DomInventoryScanner scanner;
+    private final PageObjectRegistry registry = new PageObjectRegistry();
+
+    @BeforeClass
+    public void setUp() {
+        Configuration.browser = "chrome";
+        Configuration.headless = true;
+        fixtureUrl = getClass().getResource("/engine-fixture.html").toString();
+
+        PoLocator save = PoLocator.of(PoLocator.Step.css("[data-testid=save-order]", true));
+        registry.register(new PageObjectElement(new ElementKey(PAGE, save.toSelector()), save, "Fixture#save", "Save"));
+        scanner = new DomInventoryScanner(new CoverageInventory(), new ElementKeyResolver(true),
+                null, List.of(), new SelectorEngine(), registry);
+    }
+
+    @AfterClass(alwaysRun = true)
+    public void tearDown() {
+        Selenide.closeWebDriver();
+    }
+
+    private static WebDriver driver() {
+        return WebDriverRunner.getWebDriver();
+    }
+
+    @Test
+    public void declaredElementResolvesToItsPageObjectKey() {
+        Selenide.open(fixtureUrl);
+        WebElement save = driver().findElement(By.cssSelector("[data-testid=save-order]"));
+        assertThat(scanner.resolveElements(driver(), PAGE, save))
+                .extracting(k -> k.getSelector().getCanonical())
+                .containsExactly("[data-testid=\"save-order\"]");
+    }
+
+    @Test
+    public void undeclaredElementResolvesToAttributeKey() {
+        Selenide.open(fixtureUrl);
+        WebElement email = driver().findElement(By.id("email"));
+        assertThat(scanner.resolveElements(driver(), PAGE, email))
+                .extracting(k -> k.getSelector().getCanonical())
+                .containsExactly("#email");
+    }
+
+    /** Regression: a reload mid-command used to produce a phantom "unknown" touched entry. */
+    @Test
+    public void staleElementAfterReloadResolvesToNothing() {
+        Selenide.open(fixtureUrl);
+        WebElement email = driver().findElement(By.id("email"));
+        Selenide.refresh();   // email is now stale
+        assertThat(scanner.resolveElements(driver(), PAGE, email)).isEmpty();
+    }
+}

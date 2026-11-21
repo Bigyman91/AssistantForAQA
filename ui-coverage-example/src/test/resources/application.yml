@@ -5,6 +5,7 @@ ui-coverage:
   known-pages:
     - /demo.html
     - /catalog.html
+    - /orders.html
   element-selector: "button,a[href],input,select,textarea,[role=button],[data-testid]"
   ignore-selectors: []
   scan-on: NAVIGATION
