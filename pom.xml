@@ -21,8 +21,13 @@
         <module>ui-coverage-core</module>
         <module>ui-coverage-selenide</module>
         <module>ui-coverage-inspector</module>
+        <module>ui-coverage-testng</module>
+        <module>ui-coverage-junit5</module>
         <module>ui-coverage-spring-boot-starter</module>
+        <module>ui-coverage-test-fixtures</module>
         <module>ui-coverage-example</module>
+        <module>ui-coverage-example-plain</module>
+        <module>ui-coverage-example-junit5</module>
     </modules>
 
     <properties>
@@ -35,7 +40,6 @@
         <selenide.version>7.19.1</selenide.version>
         <testng.version>7.12.0</testng.version>
         <javaparser.version>3.28.2</javaparser.version>
-        <jackson.version>2.17.2</jackson.version>
         <assertj.version>3.26.3</assertj.version>
     </properties>
 
@@ -59,7 +63,22 @@
             </dependency>
             <dependency>
                 <groupId>ru.negorkin</groupId>
+                <artifactId>ui-coverage-testng</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>ru.negorkin</groupId>
+                <artifactId>ui-coverage-junit5</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>ru.negorkin</groupId>
                 <artifactId>ui-coverage-spring-boot-starter</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>ru.negorkin</groupId>
+                <artifactId>ui-coverage-test-fixtures</artifactId>
                 <version>${project.version}</version>
             </dependency>
 
@@ -84,17 +103,7 @@
                 <version>${javaparser.version}</version>
             </dependency>
 
-            <!-- jackson -->
-            <dependency>
-                <groupId>com.fasterxml.jackson.core</groupId>
-                <artifactId>jackson-databind</artifactId>
-                <version>${jackson.version}</version>
-            </dependency>
-            <dependency>
-                <groupId>com.fasterxml.jackson.datatype</groupId>
-                <artifactId>jackson-datatype-jsr310</artifactId>
-                <version>${jackson.version}</version>
-            </dependency>
+            <!-- jackson: all artifacts come from the Spring Boot BOM, one consistent version -->
 
             <!-- assertj -->
             <dependency>

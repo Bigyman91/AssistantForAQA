@@ -11,7 +11,7 @@
 
     <artifactId>ui-coverage-selenide</artifactId>
     <name>UiAssistantForAQA :: Selenide</name>
-    <description>Selenide WebDriverListener, DOM scanner, PageObject scanner, TestNG listener</description>
+    <description>Selector engine, Selenide/WebDriver listeners, DOM and PageObject scanners, UiCoverage facade</description>
 
     <dependencies>
         <dependency>
@@ -30,23 +30,22 @@
         </dependency>
 
         <dependency>
-            <groupId>org.testng</groupId>
-            <artifactId>testng</artifactId>
-        </dependency>
-
-        <dependency>
             <groupId>com.github.javaparser</groupId>
             <artifactId>javaparser-symbol-solver-core</artifactId>
         </dependency>
 
-        <!-- spring-context optional: used only to retrieve beans from ApplicationContext in TestNG listener -->
+        <!-- ui-coverage.yml -->
         <dependency>
-            <groupId>org.springframework</groupId>
-            <artifactId>spring-context</artifactId>
-            <optional>true</optional>
+            <groupId>com.fasterxml.jackson.dataformat</groupId>
+            <artifactId>jackson-dataformat-yaml</artifactId>
         </dependency>
 
         <!-- test -->
+        <dependency>
+            <groupId>org.testng</groupId>
+            <artifactId>testng</artifactId>
+            <scope>test</scope>
+        </dependency>
         <dependency>
             <groupId>org.slf4j</groupId>
             <artifactId>slf4j-simple</artifactId>

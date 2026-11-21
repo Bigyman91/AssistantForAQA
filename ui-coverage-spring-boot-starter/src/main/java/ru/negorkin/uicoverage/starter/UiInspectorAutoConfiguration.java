@@ -4,20 +4,13 @@ import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
-import ru.negorkin.uicoverage.core.inventory.PageObjectRegistry;
-import ru.negorkin.uicoverage.core.normalize.UrlNormalizer;
-import ru.negorkin.uicoverage.inspector.InspectorRunListener;
-import ru.negorkin.uicoverage.inspector.InspectorWebDriverListener;
 import ru.negorkin.uicoverage.inspector.UiInspector;
-import ru.negorkin.uicoverage.selenide.engine.SelectorEngine;
-
-import java.nio.file.Path;
+import ru.negorkin.uicoverage.selenide.runtime.UiCoverage;
 
 /**
- * Passive inspector, enabled with {@code ui-coverage.inspector.enabled=true}
- * (or {@code -Dui-coverage.inspector.enabled=true}).
- *
- * <p>Its WebDriver listener and run listener are picked up by the TestNG listener as beans.</p>
+ * Exposes the passive inspector as a bean when {@code ui-coverage.inspector.enabled=true}.
+ * The inspector itself is wired into {@link UiCoverage} by {@code InspectorCoverageExtension}
+ * (ServiceLoader), so it works the same with and without Spring.
  */
 @AutoConfiguration(after = UiCoverageAutoConfiguration.class)
 @ConditionalOnClass(UiInspector.class)
@@ -25,25 +18,8 @@ import java.nio.file.Path;
 public class UiInspectorAutoConfiguration {
 
     @Bean
-    UiInspector uiInspector(SelectorEngine engine, UrlNormalizer normalizer,
-                            PageObjectRegistry registry, UiCoverageProperties props) {
-        UiCoverageProperties.Inspector cfg = props.getInspector();
-        return new UiInspector(engine, normalizer, registry,
-                cfg.getElementSelector().isBlank() ? null : cfg.getElementSelector(),
-                cfg.getIgnoreSelectors());
-    }
-
-    @Bean
-    InspectorWebDriverListener inspectorWebDriverListener(UiInspector inspector) {
-        return new InspectorWebDriverListener(inspector);
-    }
-
-    @Bean
-    InspectorRunListener inspectorRunListener(UiInspector inspector, UiCoverageProperties props) {
-        UiCoverageProperties.Inspector cfg = props.getInspector();
-        Path out = cfg.getOutputDir().isBlank()
-                ? Path.of(props.getOutputDir(), "inspector")
-                : Path.of(cfg.getOutputDir());
-        return new InspectorRunListener(inspector, out, cfg.getBasePackage());
+    UiInspector uiInspector(UiCoverage coverage) {
+        return coverage.attachment(UiInspector.class)
+                .orElseThrow(() -> new IllegalStateException("Inspector extension did not contribute (classpath?)"));
     }
 }

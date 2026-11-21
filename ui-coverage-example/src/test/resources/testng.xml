@@ -1,9 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE suite SYSTEM "https://testng.org/testng-1.0.dtd">
 <suite name="ui-coverage-example-suite">
-    <listeners>
-        <listener class-name="ru.negorkin.uicoverage.selenide.testng.TestNGCoverageListener"/>
-    </listeners>
     <test name="demo-coverage">
         <classes>
             <class name="ru.negorkin.uicoverage.example.DemoCoverageTest"/>

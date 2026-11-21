@@ -2,21 +2,32 @@
 
 **Библиотека для оценки покрытия UI автотестами.**
 
-Встраивается в существующие Selenide + TestNG тесты без изменения их кода, собирает два источника знаменателя (PageObject-скан + DOM-скан) и выдаёт отчёт о покрытии в JSON + HTML.
+Встраивается в существующие Selenide-тесты (TestNG или JUnit 5, со Spring или без) без изменения их кода, собирает два источника знаменателя (PageObject-скан + DOM-скан) и выдаёт отчёт о покрытии в JSON + HTML.
 
 ---
 
 ## Быстрый старт
 
-### 1. Добавить зависимость
+### 1. Добавить зависимость — модуль вашего раннера
+
+| Тесты | Зависимость | Конфигурация |
+|---|---|---|
+| TestNG | `ui-coverage-testng` | `src/test/resources/ui-coverage.yml` |
+| JUnit 5 | `ui-coverage-junit5` | `ui-coverage.yml` + `junit.jupiter.extensions.autodetection.enabled=true` в `junit-platform.properties` (или `@ExtendWith(UiCoverageExtension.class)`) |
+| + Spring Boot | дополнительно `ui-coverage-spring-boot-starter` | `application.yml` (ключи те же) |
 
 ```xml
 <dependency>
     <groupId>ru.negorkin</groupId>
-    <artifactId>ui-coverage-spring-boot-starter</artifactId>
+    <artifactId>ui-coverage-testng</artifactId>   <!-- или ui-coverage-junit5 -->
     <version>0.1.0-SNAPSHOT</version>
+    <scope>test</scope>
 </dependency>
 ```
+
+Слушатель TestNG и расширение JUnit 5 подключаются сами (`ServiceLoader`) — в `testng.xml` и в
+тестах ничего объявлять не нужно. Готовые примеры: `ui-coverage-example-plain` (TestNG),
+`ui-coverage-example-junit5`, `ui-coverage-example` (TestNG + Spring).
 
 ### 2. Аннотировать PageObject-классы
 
@@ -37,7 +48,10 @@ public class OrderPage extends BasePage {
 
 Поля `SelenideElement` и `ElementsCollection` из родительских классов включаются автоматически.
 
-### 3. Настроить `application.yml`
+### 3. Настроить `ui-coverage.yml` (или `application.yml` со Spring)
+
+Источники без Spring, по возрастанию приоритета: `ui-coverage.yml` → `ui-coverage.properties` →
+`-Dui-coverage.*`. Списки в properties — через запятую или `url-patterns[0]=...` (если в регулярке есть запятые).
 
 ```yaml
 ui-coverage:
@@ -58,7 +72,7 @@ ui-coverage:
     fail-on-threshold: false
 ```
 
-Всё — TestNG listener регистрируется автоматически через `META-INF/services`. Отчёт генерируется после завершения suite.
+Всё. Отчёт генерируется после завершения suite (TestNG) или всего прогона (JUnit 5).
 
 ---
 
@@ -222,10 +236,15 @@ public class OrdersPage {
 
 ```
 ui-coverage-core/                 Доменная модель, нормализаторы, калькулятор, writers
-ui-coverage-selenide/             selector-engine.js, слушатели, DOM-сканер, PageObject-сканер, TestNG listener
+ui-coverage-selenide/             selector-engine.js, слушатели, сканеры, фасад UiCoverage, загрузка конфига
+ui-coverage-testng/               Интеграция с TestNG (ServiceLoader)
+ui-coverage-junit5/               Интеграция с JUnit 5 (extension)
 ui-coverage-inspector/            Инспектор элементов и генерация PageObject
 ui-coverage-spring-boot-starter/  Spring Boot autoconfiguration и @ConfigurationProperties
-ui-coverage-example/              Демо-тесты на локальных HTML-страницах
+ui-coverage-test-fixtures/        Демо-страницы и локальный HTTP-сервер для примеров
+ui-coverage-example/              Пример: TestNG + Spring
+ui-coverage-example-plain/        Пример: TestNG без Spring
+ui-coverage-example-junit5/       Пример: JUnit 5 без Spring
 ```
 
 Сборка: `./mvnw verify` (нужен Chrome — браузерные тесты идут в headless-режиме).

@@ -16,7 +16,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * Opens a local HTML page over HTTP, interacts with 4 of 10 declared elements and reads 2 more.
- * After the suite the {@link ru.negorkin.uicoverage.selenide.testng.TestNGCoverageListener}
+ * After the suite the {@link ru.negorkin.uicoverage.testng.TestNGCoverageListener}
  * writes the coverage report.
  *
  * <p>The listener is registered via {@code META-INF/services} — no {@code @Listeners} needed.</p>

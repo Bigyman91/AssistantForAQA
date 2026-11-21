@@ -41,6 +41,9 @@ public class UiCoverageProperties {
     /** When {@code true} the element key resolver prefers {@code data-testid} over id. */
     private boolean preferDataTestId = true;
 
+    /** Identifies one run across forked JVMs: raw snapshots with another run id are not merged. */
+    private String runId = "";
+
     private PageObjects pageObjects = new PageObjects();
 
     /** Manual PageObject className -&gt; URL template overrides (for classes you cannot annotate). */
@@ -134,6 +137,8 @@ public class UiCoverageProperties {
     public void   setScanOn(ScanMode v)               { this.scanOn = v; }
     public boolean isPreferDataTestId()               { return preferDataTestId; }
     public void   setPreferDataTestId(boolean v)      { this.preferDataTestId = v; }
+    public String getRunId()                          { return runId; }
+    public void   setRunId(String v)                  { this.runId = v; }
     public PageObjects getPageObjects()               { return pageObjects; }
     public void   setPageObjects(PageObjects v)       { this.pageObjects = v; }
     public Map<String, String> getPages()             { return pages; }
@@ -142,4 +147,38 @@ public class UiCoverageProperties {
     public void   setThresholds(Thresholds v)         { this.thresholds = v; }
     public Inspector getInspector()                   { return inspector; }
     public void   setInspector(Inspector v)           { this.inspector = v; }
+
+    /** The Spring-independent configuration the {@code UiCoverage} facade is built from. */
+    public ru.negorkin.uicoverage.selenide.runtime.UiCoverageConfig toConfig() {
+        var c = new ru.negorkin.uicoverage.selenide.runtime.UiCoverageConfig();
+        c.enabled          = enabled;
+        c.outputDir        = outputDir;
+        c.baseUrl          = baseUrl;
+        c.knownPages       = new java.util.ArrayList<>(knownPages);
+        c.urlPatterns      = new java.util.ArrayList<>(urlPatterns);
+        c.elementSelector  = elementSelector;
+        c.ignoreSelectors  = new java.util.ArrayList<>(ignoreSelectors);
+        c.scanOn           = ru.negorkin.uicoverage.selenide.runtime.UiCoverageConfig.ScanMode.valueOf(scanOn.name());
+        c.preferDataTestId = preferDataTestId;
+        c.runId            = runId;
+        c.pages            = new java.util.LinkedHashMap<>(pages);
+
+        c.pageObjects.enabled             = pageObjects.isEnabled();
+        c.pageObjects.scanPaths           = new java.util.ArrayList<>(pageObjects.getScanPaths());
+        c.pageObjects.basePackages        = new java.util.ArrayList<>(pageObjects.getBasePackages());
+        c.pageObjects.followInheritance   = pageObjects.isFollowInheritance();
+        c.pageObjects.maxInheritanceDepth = pageObjects.getMaxInheritanceDepth();
+        c.pageObjects.warnOnUnannotated   = pageObjects.isWarnOnUnannotated();
+
+        c.thresholds.pages           = thresholds.getPages();
+        c.thresholds.elements        = thresholds.getElements();
+        c.thresholds.failOnThreshold = thresholds.isFailOnThreshold();
+
+        c.inspector.enabled         = inspector.isEnabled();
+        c.inspector.outputDir       = inspector.getOutputDir();
+        c.inspector.basePackage     = inspector.getBasePackage();
+        c.inspector.elementSelector = inspector.getElementSelector();
+        c.inspector.ignoreSelectors = new java.util.ArrayList<>(inspector.getIgnoreSelectors());
+        return c;
+    }
 }

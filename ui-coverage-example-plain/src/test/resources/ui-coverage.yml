@@ -1,0 +1,12 @@
+ui-coverage:
+  output-dir: target/ui-coverage
+  known-pages:
+    - /catalog.html
+  page-objects:
+    scan-paths:
+      - src/test/java
+    base-packages:
+      - ru.negorkin.uicoverage.example.plain.pages
+  thresholds:
+    elements: 50
+    fail-on-threshold: true
