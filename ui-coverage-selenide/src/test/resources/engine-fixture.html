@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8"/>
+<title>selector-engine fixture</title>
+<style>
+  .hidden-modal { display: none; }
+</style>
+</head>
+<body>
+<h1>Заказы</h1>
+
+<!-- testid -->
+<button data-testid="save-order" type="button">Сохранить</button>
+
+<!-- stable id -->
+<input id="email" type="email"/>
+
+<!-- generated id + label[for] -->
+<label for=":r1:">Телефон</label>
+<input id=":r1:" type="text"/>
+
+<!-- name -->
+<input name="city" type="text"/>
+
+<!-- placeholder -->
+<input placeholder="Промокод" type="text"/>
+
+<!-- nested text: text() would fail, normalize-space() works -->
+<div role="button" class="stat"><b>12</b> Pages visited</div>
+
+<!-- quotes in text -->
+<button type="button">Don't "save"</button>
+
+<!-- junk class + aria-label -->
+<button class="css-1x2y3z" aria-label="Закрыть" type="button">×</button>
+
+<!-- link -->
+<a href="/orders/archive">Архив</a>
+
+<!-- input submit -->
+<input type="submit" value="Отправить"/>
+
+<!-- long text -->
+<button type="button">Подтвердить согласие на обработку персональных данных и условия использования сервиса</button>
+
+<!-- duplicated text: one in a labelled section, one in a hidden modal -->
+<section aria-label="Действия с заказом">
+  <button type="button">Удалить</button>
+</section>
+
+<div class="modal hidden-modal" role="dialog" id="confirm-delete-modal-123456">
+  <h2>Удалить заказ?</h2>
+  <button type="button">Удалить</button>
+  <button type="button">Отмена</button>
+</div>
+
+<!-- identical rows: only an index can tell them apart -->
+<table>
+  <tr><td>Заказ A</td><td><button type="button">Открыть</button></td></tr>
+  <tr><td>Заказ B</td><td><button type="button">Открыть</button></td></tr>
+</table>
+
+<!-- shadow DOM -->
+<x-widget id="widget"></x-widget>
+<script>
+  const host = document.getElementById('widget');
+  const root = host.attachShadow({ mode: 'open' });
+  root.innerHTML = '<button type="button" class="inner">Внутри тени</button>';
+</script>
+</body>
+</html>

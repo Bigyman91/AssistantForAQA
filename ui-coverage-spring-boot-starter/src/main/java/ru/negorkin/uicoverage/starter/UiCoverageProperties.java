@@ -1,0 +1,116 @@
+package ru.negorkin.uicoverage.starter;
+
+import org.springframework.boot.context.properties.ConfigurationProperties;
+
+import java.util.List;
+import java.util.Map;
+
+/**
+ * Configuration properties for the UI coverage library.
+ *
+ * <p>All keys live under the {@code ui-coverage} prefix, e.g.
+ * {@code ui-coverage.enabled=true}.</p>
+ */
+@ConfigurationProperties(prefix = "ui-coverage")
+public class UiCoverageProperties {
+
+    /** Master switch. When {@code false} the autoconfiguration registers no beans. */
+    private boolean enabled = true;
+
+    /** Directory where JSON and HTML reports are written. */
+    private String outputDir = "target/ui-coverage";
+
+    /** Base URL of the application under test — used to strip the host prefix from live URLs. */
+    private String baseUrl = "";
+
+    /** Explicit list of known page templates. */
+    private List<String> knownPages = List.of();
+
+    /** Custom URL normalisation patterns of the form "regex -&gt; /template". */
+    private List<String> urlPatterns = List.of();
+
+    /** CSS selector used by the DOM scanner to find interactive elements. */
+    private String elementSelector = "button,a[href],input,select,textarea,[role=button],[data-testid]";
+
+    /** CSS selectors of elements the DOM scanner should ignore. */
+    private List<String> ignoreSelectors = List.of();
+
+    /** When to run a DOM scan: on navigation only, or after every action. */
+    private ScanMode scanOn = ScanMode.NAVIGATION;
+
+    /** When {@code true} the element key resolver prefers {@code data-testid} over id. */
+    private boolean preferDataTestId = true;
+
+    private PageObjects pageObjects = new PageObjects();
+
+    /** Manual PageObject className -&gt; URL template overrides (for classes you cannot annotate). */
+    private Map<String, String> pages = Map.of();
+
+    private Thresholds thresholds = new Thresholds();
+
+    // ── nested groups ─────────────────────────────────────────────────────────
+
+    public static class PageObjects {
+        private boolean enabled = true;
+        private List<String> scanPaths = List.of();
+        private List<String> basePackages = List.of();
+        private boolean followInheritance = true;
+        private int maxInheritanceDepth = 5;
+        private boolean warnOnUnannotated = true;
+
+        public boolean isEnabled()                  { return enabled; }
+        public void   setEnabled(boolean v)          { this.enabled = v; }
+        public List<String> getScanPaths()           { return scanPaths; }
+        public void   setScanPaths(List<String> v)   { this.scanPaths = v; }
+        public List<String> getBasePackages()        { return basePackages; }
+        public void   setBasePackages(List<String> v){ this.basePackages = v; }
+        public boolean isFollowInheritance()         { return followInheritance; }
+        public void   setFollowInheritance(boolean v){ this.followInheritance = v; }
+        public int    getMaxInheritanceDepth()       { return maxInheritanceDepth; }
+        public void   setMaxInheritanceDepth(int v)  { this.maxInheritanceDepth = v; }
+        public boolean isWarnOnUnannotated()         { return warnOnUnannotated; }
+        public void   setWarnOnUnannotated(boolean v){ this.warnOnUnannotated = v; }
+    }
+
+    public static class Thresholds {
+        private double pages = 0.0;
+        private double elements = 0.0;
+        private boolean failOnThreshold = false;
+
+        public double getPages()                  { return pages; }
+        public void   setPages(double v)           { this.pages = v; }
+        public double getElements()               { return elements; }
+        public void   setElements(double v)        { this.elements = v; }
+        public boolean isFailOnThreshold()         { return failOnThreshold; }
+        public void   setFailOnThreshold(boolean v){ this.failOnThreshold = v; }
+    }
+
+    public enum ScanMode { NAVIGATION, EVERY_ACTION }
+
+    // ── getters / setters ─────────────────────────────────────────────────────
+
+    public boolean isEnabled()                       { return enabled; }
+    public void   setEnabled(boolean v)               { this.enabled = v; }
+    public String getOutputDir()                      { return outputDir; }
+    public void   setOutputDir(String v)              { this.outputDir = v; }
+    public String getBaseUrl()                        { return baseUrl; }
+    public void   setBaseUrl(String v)                { this.baseUrl = v; }
+    public List<String> getKnownPages()               { return knownPages; }
+    public void   setKnownPages(List<String> v)       { this.knownPages = v; }
+    public List<String> getUrlPatterns()              { return urlPatterns; }
+    public void   setUrlPatterns(List<String> v)       { this.urlPatterns = v; }
+    public String getElementSelector()                { return elementSelector; }
+    public void   setElementSelector(String v)         { this.elementSelector = v; }
+    public List<String> getIgnoreSelectors()         { return ignoreSelectors; }
+    public void   setIgnoreSelectors(List<String> v)  { this.ignoreSelectors = v; }
+    public ScanMode getScanOn()                       { return scanOn; }
+    public void   setScanOn(ScanMode v)               { this.scanOn = v; }
+    public boolean isPreferDataTestId()               { return preferDataTestId; }
+    public void   setPreferDataTestId(boolean v)      { this.preferDataTestId = v; }
+    public PageObjects getPageObjects()               { return pageObjects; }
+    public void   setPageObjects(PageObjects v)       { this.pageObjects = v; }
+    public Map<String, String> getPages()             { return pages; }
+    public void   setPages(Map<String, String> v)     { this.pages = v; }
+    public Thresholds getThresholds()                 { return thresholds; }
+    public void   setThresholds(Thresholds v)         { this.thresholds = v; }
+}

@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8"/>
+<title>UI Coverage Report</title>
+<style>
+  body { font-family: system-ui, sans-serif; margin: 2rem; color: #1a1a1a; background: #f8f9fa; }
+  h1   { font-size: 1.6rem; margin-bottom: 0.25rem; }
+  .meta { color: #666; font-size: 0.85rem; margin-bottom: 2rem; }
+  .cards { display: flex; gap: 1.5rem; flex-wrap: wrap; margin-bottom: 2rem; }
+  .card { background: #fff; border: 1px solid #e0e0e0; border-radius: 8px;
+          padding: 1rem 1.5rem; min-width: 160px; box-shadow: 0 1px 3px rgba(0,0,0,.06); }
+  .card-label { font-size: 0.75rem; color: #666; text-transform: uppercase; letter-spacing: .05em; }
+  .card-value { font-size: 2rem; font-weight: 700; margin-top: .25rem; }
+  .card-value.good { color: #2e7d32; } .card-value.warn { color: #e65100; } .card-value.bad { color: #c62828; }
+  .card-sub { font-size: 0.8rem; color: #888; margin-top: .15rem; }
+  h2 { font-size: 1.1rem; margin: 2rem 0 .5rem; border-bottom: 1px solid #ddd; padding-bottom: .3rem; }
+  table { width: 100%; border-collapse: collapse; background: #fff;
+          border: 1px solid #e0e0e0; border-radius: 8px; overflow: hidden;
+          box-shadow: 0 1px 3px rgba(0,0,0,.06); }
+  th   { background: #f1f3f5; text-align: left; padding: .6rem 1rem;
+         font-size: .78rem; color: #555; text-transform: uppercase; letter-spacing: .05em; }
+  td   { padding: .55rem 1rem; font-size: .88rem; border-top: 1px solid #f0f0f0; }
+  tr.good td:first-child { border-left: 3px solid #2e7d32; }
+  tr.warn td:first-child { border-left: 3px solid #e65100; }
+  tr.bad  td:first-child { border-left: 3px solid #c62828; }
+  code { background: #f1f3f5; padding: .1em .35em; border-radius: 3px; font-size: .82em; }
+</style>
+</head>
+<body>
+<h1>UI Coverage Report</h1>
+<div class="meta">Generated at {{GENERATED_AT}}</div>
+
+<div class="cards">
+  <div class="card">
+    <div class="card-label">Pages visited</div>
+    <div class="card-value {{PAGES_COLOR}}">{{PAGES_PCT}}%</div>
+    <div class="card-sub">threshold 80%</div>
+  </div>
+  <div class="card">
+    <div class="card-label">Element interaction</div>
+    <div class="card-value {{INTERACT_COLOR}}">{{INTERACT_PCT}}%</div>
+    <div class="card-sub">threshold 60%</div>
+  </div>
+  <div class="card">
+    <div class="card-label">Element verification</div>
+    <div class="card-value">{{VERIFY_PCT}}%</div>
+  </div>
+  <div class="card">
+    <div class="card-label">Declared (PO)</div>
+    <div class="card-value">{{TOTAL_DECLARED}}</div>
+    <div class="card-sub">{{NEVER_DOM}} never in DOM</div>
+  </div>
+  <div class="card">
+    <div class="card-label">Uncovered declared</div>
+    <div class="card-value bad">{{UNTOUCHED}}</div>
+  </div>
+  <div class="card">
+    <div class="card-label">Ghost elements</div>
+    <div class="card-value warn">{{GHOST}}</div>
+    <div class="card-sub">touched, not in PO</div>
+  </div>
+</div>
+
+<h2>Coverage by page</h2>
+<table>
+  <thead>
+    <tr>
+      <th>Page</th>
+      <th>Total</th>
+      <th>Interacted</th>
+      <th>Verified</th>
+      <th>PO untouched</th>
+      <th>Ghosts</th>
+    </tr>
+  </thead>
+  <tbody>
+    {{PAGES_ROWS}}
+  </tbody>
+</table>
+
+<h2>Uncovered / notable elements</h2>
+<table>
+  <thead>
+    <tr>
+      <th>Page</th>
+      <th>Name</th>
+      <th>Selector</th>
+      <th>State</th>
+      <th>Selector source</th>
+    </tr>
+  </thead>
+  <tbody>
+    {{UNCOVERED_ROWS}}
+  </tbody>
+</table>
+</body>
+</html>

@@ -1,0 +1,80 @@
+package ru.negorkin.uicoverage.core.report;
+
+import ru.negorkin.uicoverage.core.model.CoverageEntry;
+import ru.negorkin.uicoverage.core.model.SelectorType;
+
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
+
+/** Full coverage report produced by {@link CoverageCalculator}. */
+public final class CoverageReport {
+
+    private final Instant        generatedAt;
+    private final Summary        summary;
+    private final List<PageCoverage> pages;
+    private final List<ElementCoverage> weakElements;
+
+    public CoverageReport(Instant generatedAt, Summary summary,
+                          List<PageCoverage> pages,
+                          List<ElementCoverage> weakElements) {
+        this.generatedAt  = generatedAt;
+        this.summary      = summary;
+        this.pages        = List.copyOf(pages);
+        this.weakElements = List.copyOf(weakElements);
+    }
+
+    public Instant           getGeneratedAt()  { return generatedAt; }
+    public Summary           getSummary()      { return summary; }
+    public List<PageCoverage> getPages()       { return pages; }
+    public List<ElementCoverage> getWeakElements() { return weakElements; }
+
+    // ── Summary ───────────────────────────────────────────────────────────────
+
+    public static final class Summary {
+        private final int    totalPages;
+        private final int    visitedPages;
+        private final int    totalDeclared;
+        private final int    totalObserved;
+        private final int    touched;
+        private final int    untouchedDeclared;
+        private final int    ghostObserved;
+        private final int    declaredNeverInDom;
+        private final double pagesCoveragePercent;
+        private final double interactionPercent;
+        private final double verificationPercent;
+
+        public Summary(int totalPages, int visitedPages,
+                       int totalDeclared, int totalObserved,
+                       int touched, int untouchedDeclared,
+                       int ghostObserved, int declaredNeverInDom,
+                       double pagesCoveragePercent,
+                       double interactionPercent,
+                       double verificationPercent) {
+            this.totalPages            = totalPages;
+            this.visitedPages          = visitedPages;
+            this.totalDeclared         = totalDeclared;
+            this.totalObserved         = totalObserved;
+            this.touched               = touched;
+            this.untouchedDeclared     = untouchedDeclared;
+            this.ghostObserved         = ghostObserved;
+            this.declaredNeverInDom    = declaredNeverInDom;
+            this.pagesCoveragePercent  = pagesCoveragePercent;
+            this.interactionPercent    = interactionPercent;
+            this.verificationPercent   = verificationPercent;
+        }
+
+        public int    getTotalPages()           { return totalPages; }
+        public int    getVisitedPages()         { return visitedPages; }
+        public int    getTotalDeclared()        { return totalDeclared; }
+        public int    getTotalObserved()        { return totalObserved; }
+        public int    getTouched()              { return touched; }
+        public int    getUntouchedDeclared()    { return untouchedDeclared; }
+        public int    getGhostObserved()        { return ghostObserved; }
+        public int    getDeclaredNeverInDom()   { return declaredNeverInDom; }
+        public double getPagesCoveragePercent() { return pagesCoveragePercent; }
+        public double getInteractionPercent()   { return interactionPercent; }
+        public double getVerificationPercent()  { return verificationPercent; }
+    }
+}

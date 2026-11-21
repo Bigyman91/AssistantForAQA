@@ -1,0 +1,22 @@
+ui-coverage:
+  enabled: true
+  output-dir: target/ui-coverage
+  base-url: ""
+  known-pages:
+    - /demo.html
+  element-selector: "button,a[href],input,select,textarea,[role=button],[data-testid]"
+  ignore-selectors: []
+  scan-on: NAVIGATION
+  prefer-data-testid: true
+  page-objects:
+    enabled: true
+    scan-paths:
+      - src/test/java
+    base-packages:
+      - ru.negorkin.uicoverage.example.pages
+    follow-inheritance: true
+    max-inheritance-depth: 5
+  thresholds:
+    pages: 0
+    elements: 0
+    fail-on-threshold: false

@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8"/>
+<title>UI Coverage Example Page</title>
+</head>
+<body>
+<h1>Demo Order Form</h1>
+<form id="order-form">
+  <input  id="address"            name="address"       type="text"   placeholder="Delivery address"/>
+  <input  id="phone"              name="phone"         type="tel"    placeholder="Phone number"/>
+  <select data-testid="delivery"  name="delivery">
+    <option value="standard">Standard</option>
+    <option value="express">Express</option>
+  </select>
+  <input  data-testid="promo-input" type="text"        placeholder="Promo code"/>
+  <button data-testid="apply-promo" type="button">Apply promo</button>
+  <p     data-testid="total-price">Total: $42.00</p>
+  <button data-testid="submit-order" type="submit">Submit order</button>
+  <button data-testid="cancel"       type="button">Cancel</button>
+</form>
+<a href="#" id="back-link">← Back</a>
+<button data-testid="help-btn" type="button">Help</button>
+</body>
+</html>

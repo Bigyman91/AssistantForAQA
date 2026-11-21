@@ -1,0 +1,14 @@
+# Build output
+target/
+
+# IDE
+.idea/
+*.iml
+.vscode/
+.aiforopenide/
+
+# OS
+.DS_Store
+
+# Logs
+*.log
