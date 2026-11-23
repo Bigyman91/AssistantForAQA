@@ -43,6 +43,13 @@ public final class Snapshots {
     public static InventorySnapshot of(CoverageInventory inventory, String runId, int knownPagesTotal,
                                        double thresholdPages, double thresholdElements, boolean failOnThreshold,
                                        List<String> unmappedPageObjects) {
+        return of(inventory, runId, knownPagesTotal, thresholdPages, thresholdElements, failOnThreshold,
+                unmappedPageObjects, false, null);
+    }
+
+    public static InventorySnapshot of(CoverageInventory inventory, String runId, int knownPagesTotal,
+                                       double thresholdPages, double thresholdElements, boolean failOnThreshold,
+                                       List<String> unmappedPageObjects, boolean noRegression, String baselineReport) {
         List<InventorySnapshot.Entry> entries = inventory.allEntries().stream().map(Snapshots::entry).toList();
         List<String> visited = inventory.visitedPages().stream().map(PageKey::getTemplate).sorted().toList();
         Map<String, List<String>> pageTests = new TreeMap<>();
@@ -54,7 +61,8 @@ public final class Snapshots {
                 knownPagesTotal, thresholdPages, thresholdElements, failOnThreshold, visited, entries,
                 unmappedPageObjects, pageTests,
                 inventory.screenshots().entrySet().stream()
-                        .collect(Collectors.toMap(x -> x.getKey().getTemplate(), Map.Entry::getValue)));
+                        .collect(Collectors.toMap(x -> x.getKey().getTemplate(), Map.Entry::getValue)),
+                noRegression, baselineReport);
     }
 
     private static InventorySnapshot.Entry entry(CoverageEntry e) {

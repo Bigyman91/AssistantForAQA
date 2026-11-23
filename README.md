@@ -167,6 +167,8 @@ public class HeaderComponent {
 | `ui-coverage.thresholds.elements` | `0` | Минимальный % interaction-покрытия |
 | `ui-coverage.thresholds.fail-on-threshold` | `false` | Роняет сборку при нарушении порога |
 | `ui-coverage.run-id` | `""` | Общий id форков одной сборки: включает склейку снапшотов |
+| `ui-coverage.thresholds.no-regression` | `false` | Падать, если покрытие хуже, чем в `baseline` |
+| `ui-coverage.thresholds.baseline` | `""` | Базовый `report.json` для сравнения |
 | `ui-coverage.report.screenshots` | `true` | Скриншоты страниц для визуального отчёта |
 | `ui-coverage.report.screenshot-max-height` | `8000` | Максимальная высота скриншота (px) |
 | `ui-coverage.report.screenshot-quality` | `70` | Качество JPEG, 1–100 |
@@ -270,6 +272,35 @@ mvn test -Dtest="CatalogTest#search+filter,OrderTest#submit"
 
 Без `--format` — по одному id теста на строку. Поля базовых классов привязаны к своему классу:
 изменение `BasePage.java` затрагивает тесты, трогавшие поля `BasePage`.
+
+### Сравнение с базовым прогоном (MR / PR)
+
+Сравните `report.json` текущей ветки с отчётом основной ветки (сохраните его артефактом CI):
+
+```
+java -cp <classpath> ru.negorkin.uicoverage.core.diff.DiffReports \
+     base/report.json target/ui-coverage/report.json --format md --out coverage-diff.md
+```
+
+Что показывает: потерянное покрытие (было покрыто — стало нет), новое покрытие, новые непокрытые поля
+PageObject, новые призраки (с готовым селектором для PO), удалённые поля и изменение процентов.
+
+- `--format md` — комментарий в MR/PR (например, через `gh pr comment --body-file coverage-diff.md`
+  или GitLab API); `text` — одна строка для лога; `codequality` — отчёт GitLab Code Quality
+  (`artifacts: reports: codequality:`), замечания привязаны к `файл:строка` поля PageObject.
+- `--fail-on-regression` — код выхода 1, если покрытие ухудшилось.
+
+То же как порог сборки:
+
+```yaml
+ui-coverage:
+  thresholds:
+    no-regression: true
+    baseline: base/report.json   # нет файла — сравнение пропускается с предупреждением
+```
+
+Регрессия — потеряно покрытие хотя бы одного поля PageObject или снизился взвешенный процент
+взаимодействия. В режиме форков проверку делает `MergeReports`.
 
 ### Параллельный запуск в нескольких JVM (surefire `forkCount`)
 

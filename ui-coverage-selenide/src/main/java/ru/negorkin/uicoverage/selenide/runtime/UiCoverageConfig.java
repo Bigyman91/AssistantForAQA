@@ -86,6 +86,11 @@ public class UiCoverageConfig {
         public double elements = 0;
         @JsonProperty("fail-on-threshold")
         public boolean failOnThreshold = false;
+        /** Fail when coverage got worse than {@link #baseline} (lost coverage or lower weighted interaction). */
+        @JsonProperty("no-regression")
+        public boolean noRegression = false;
+        /** Baseline report.json to compare with (e.g. from the main branch); missing file → no comparison. */
+        public String baseline = "";
     }
 
     @JsonIgnoreProperties(ignoreUnknown = true)

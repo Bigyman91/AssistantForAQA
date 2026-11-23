@@ -124,6 +124,8 @@ public class UiCoverageProperties {
         private double pages = 0.0;
         private double elements = 0.0;
         private boolean failOnThreshold = false;
+        private boolean noRegression = false;
+        private String baseline = "";
 
         public double getPages()                  { return pages; }
         public void   setPages(double v)           { this.pages = v; }
@@ -131,6 +133,10 @@ public class UiCoverageProperties {
         public void   setElements(double v)        { this.elements = v; }
         public boolean isFailOnThreshold()         { return failOnThreshold; }
         public void   setFailOnThreshold(boolean v){ this.failOnThreshold = v; }
+        public boolean isNoRegression()            { return noRegression; }
+        public void   setNoRegression(boolean v)   { this.noRegression = v; }
+        public String getBaseline()                { return baseline; }
+        public void   setBaseline(String v)        { this.baseline = v; }
     }
 
     public enum ScanMode { NAVIGATION, EVERY_ACTION }
@@ -193,6 +199,8 @@ public class UiCoverageProperties {
         c.thresholds.pages           = thresholds.getPages();
         c.thresholds.elements        = thresholds.getElements();
         c.thresholds.failOnThreshold = thresholds.isFailOnThreshold();
+        c.thresholds.noRegression    = thresholds.isNoRegression();
+        c.thresholds.baseline        = thresholds.getBaseline();
 
         c.inspector.enabled         = inspector.isEnabled();
         c.inspector.outputDir       = inspector.getOutputDir();

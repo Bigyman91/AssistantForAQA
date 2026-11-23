@@ -18,6 +18,8 @@ import java.util.Set;
  * @param unmappedPageObjects PageObject classes that could not be mapped to a page
  * @param pageTests         page template → tests that opened it
  * @param screenshots       page template → screenshot metadata (files in {@code <output-dir>/screenshots})
+ * @param noRegression      fail the merge step when coverage got worse than {@code baselineReport}
+ * @param baselineReport    path of the baseline report.json, or null
  */
 public record InventorySnapshot(String runId,
                                 long pid,
@@ -30,7 +32,9 @@ public record InventorySnapshot(String runId,
                                 List<Entry> entries,
                                 List<String> unmappedPageObjects,
                                 java.util.Map<String, List<String>> pageTests,
-                                java.util.Map<String, ru.negorkin.uicoverage.core.model.PageScreenshot> screenshots) {
+                                java.util.Map<String, ru.negorkin.uicoverage.core.model.PageScreenshot> screenshots,
+                                boolean noRegression,
+                                String baselineReport) {
 
     public InventorySnapshot {
         unmappedPageObjects = unmappedPageObjects == null ? List.of() : List.copyOf(unmappedPageObjects);

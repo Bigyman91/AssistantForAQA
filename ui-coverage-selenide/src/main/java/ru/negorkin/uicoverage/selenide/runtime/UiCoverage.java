@@ -234,6 +234,13 @@ public final class UiCoverage {
                     verdict, config.runId);
         } else {
             LOG.info("[UiCoverage] {}", thresholdChecker.check(report));   // throws on violation
+            if (!config.thresholds.baseline.isBlank()) {
+                Path baseline = Path.of(config.thresholds.baseline);
+                var diff = ru.negorkin.uicoverage.core.diff.RegressionGate.check(baseline,
+                        Path.of(config.outputDir, "report.json"), config.thresholds.noRegression);   // throws on regression
+                if (diff.isPresent()) LOG.info("[UiCoverage] {}", diff.get().toText());
+                else LOG.warn("[UiCoverage] Baseline {} not found — no regression check.", baseline);
+            }
         }
         return report;
     }
@@ -243,7 +250,7 @@ public final class UiCoverage {
         return Snapshots.withLock(raw, () -> {
             Snapshots.write(Snapshots.of(inventory, config.runId, config.knownPages.size(),
                     config.thresholds.pages, config.thresholds.elements, config.thresholds.failOnThreshold,
-                    unmappedPageObjects()),
+                    unmappedPageObjects(), config.thresholds.noRegression, config.thresholds.baseline),
                     raw.resolve(snapshotFile));
             List<InventorySnapshot> all = Snapshots.readAll(raw, config.runId);
             LOG.info("[UiCoverage] Run {}: merging {} snapshot(s).", config.runId, all.size());

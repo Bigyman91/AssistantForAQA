@@ -60,6 +60,11 @@ public final class MergeReports {
         ru.negorkin.uicoverage.core.impact.ElementTestMap.of(report).write(outputDir);
         new CoverageThresholdChecker(first.thresholdPages(), first.thresholdElements(), first.failOnThreshold())
                 .check(report);
+        if (first.baselineReport() != null && !first.baselineReport().isBlank()) {
+            ru.negorkin.uicoverage.core.diff.RegressionGate.check(Path.of(first.baselineReport()),
+                    outputDir.resolve("report.json"), first.noRegression())
+                    .ifPresent(d -> System.out.println("[UiCoverage] " + d.toText()));
+        }
         return report;
     }
 }
