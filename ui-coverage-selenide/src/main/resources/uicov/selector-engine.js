@@ -667,7 +667,7 @@
         }
         // element: only needed (as a key) when no PageObject locator matched
         // url: lets the caller notice SPA route changes without an extra getCurrentUrl() round-trip
-        return { element: ids.length ? null : describeKey(target), locators: ids, url: location.href };
+        return { element: ids.length ? null : describeKey(target), locators: ids, url: docUrl() };
     }
 
     function matchIds(el, locators) {
@@ -694,7 +694,8 @@
         var nodes = [];
         collect(document, selector, !!opts.deep, new Set(), nodes);
 
-        var matched = matchLocators(opts.locators || [], !!opts.rects);
+        var rects = !!opts.rects && !inFrame();
+        var matched = matchLocators(opts.locators || [], rects);
 
         var elements = [];
         for (var i = 0; i < nodes.length; i++) {
@@ -709,7 +710,7 @@
                 // coverage: a declared element is represented by its PageObject entry — no description needed
                 d = ids.length ? { tag: tagOf(el) } : describeKey(el);
                 d.visible = visible;
-                if (opts.rects && !ids.length) d.rect = rectOf(el);   // for the visual report
+                if (rects && !ids.length) d.rect = rectOf(el);   // for the visual report
             } else {
                 d = describe(el);
             }
@@ -722,7 +723,25 @@
         var modals = document.querySelectorAll(MODAL_SELECTOR);
         for (var k = 0; k < modals.length; k++) containers.push(describeContainer(modals[k]));
 
-        return { elements: elements, containers: containers, locators: matched.results, url: location.href };
+        return { elements: elements, containers: containers, locators: matched.results, url: docUrl() };
+    }
+
+    // ── documents and frames ─────────────────────────────────────────────────
+
+    /**
+     * URL that identifies the current document as a page. A frame with its own http(s)/file URL is a
+     * page of its own; a frame without one (srcdoc, about:blank, data:) is "parentUrl::frameSelector".
+     */
+    function docUrl() {
+        if (window === window.top || /^(https?|file):/.test(location.href)) return location.href;
+        var parent = null, sel = null;
+        try { parent = window.parent.location.href; } catch (e) { /* cross-origin parent */ }
+        try { sel = window.frameElement ? cssPath(window.frameElement) : null; } catch (e) { /* cross-origin */ }
+        return (parent || "about:blank") + "::" + (sel || "frame");
+    }
+
+    function inFrame() {
+        return window !== window.top;
     }
 
     // ── change tracking (scan-on: EVERY_ACTION) ──────────────────────────────
@@ -809,6 +828,7 @@
         describe: describe,
         scan: scan,
         scanIfChanged: scanIfChanged,
+        docUrl: docUrl,
         locate: locate,
         matchLocators: function (locators) { return matchLocators(locators, false).results; },
         pageSize: function () {
@@ -816,7 +836,7 @@
             return { width: Math.max(d.scrollWidth, b.scrollWidth, d.clientWidth),
                      height: Math.max(d.scrollHeight, b.scrollHeight, d.clientHeight),
                      viewportWidth: window.innerWidth, viewportHeight: window.innerHeight,
-                     scrollX: window.scrollX, scrollY: window.scrollY };
+                     scrollX: window.scrollX, scrollY: window.scrollY, inFrame: inFrame() };
         },
         resolve: resolve,
         observe: observe,

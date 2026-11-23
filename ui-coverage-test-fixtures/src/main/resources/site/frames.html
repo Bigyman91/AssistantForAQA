@@ -1,0 +1,15 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head><meta charset="UTF-8"/><title>Фреймы</title></head>
+<body>
+<h1>Оформление</h1>
+<button type="button" data-testid="top-button">Наверху</button>
+
+<!-- a frame with its own URL: a page of its own -->
+<iframe id="pay" src="/payment.html" width="420" height="120"></iframe>
+
+<!-- a frame without its own URL: page key "/frames.html::#note" -->
+<iframe id="note" width="420" height="80"
+        srcdoc="<!DOCTYPE html><html><body><button type='button' class='ok'>Понятно</button></body></html>"></iframe>
+</body>
+</html>

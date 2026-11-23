@@ -186,7 +186,7 @@ public class CoverageWebDriverListener implements WebDriverListener {
     private void rescanAfterAction(WebDriver driver) {
         String known = lastUrl.get();
         if (known == null) return;
-        domScanner.rescanIfChanged(driver, urlNormalizer.normalizeLiveUrl(known)).ifPresent(url -> {
+        domScanner.rescanIfChanged(driver, pageOf(known)).ifPresent(url -> {
             if (!url.isEmpty() && !withoutFragment(url).equals(withoutFragment(known))) {
                 processNavigation(driver, url);   // SPA route change: scan as the new page
             }
@@ -222,13 +222,13 @@ public class CoverageWebDriverListener implements WebDriverListener {
     private void record(WebDriver driver, WebElement element, InteractionType type) {
         String known = lastUrl.get();
         if (known == null) {                       // first touch on this thread without a navigation event
-            known = driver.getCurrentUrl();
+            known = documentUrl(driver);
             processNavigation(driver, known);
         }
-        DomInventoryScanner.Resolved r = domScanner.resolve(driver, urlNormalizer.normalizeLiveUrl(known), element);
+        DomInventoryScanner.Resolved r = domScanner.resolve(driver, pageOf(known), element);
         if (r.url() != null && !withoutFragment(r.url()).equals(withoutFragment(known))) {
             processNavigation(driver, r.url());
-            r = domScanner.resolve(driver, urlNormalizer.normalizeLiveUrl(r.url()), element);
+            r = domScanner.resolve(driver, pageOf(r.url()), element);
         }
         for (ElementKey key : r.keys()) inventory.markTouched(key, type);
         if (r.declared()) {
@@ -262,7 +262,7 @@ public class CoverageWebDriverListener implements WebDriverListener {
     }
 
     private void processNavigation(WebDriver driver, String url) {
-        PageKey page = urlNormalizer.normalizeLiveUrl(url);
+        PageKey page = pageOf(url);
         inventory.markPageVisited(page);
         // first visit of a page: element boxes + screenshot for the visual report
         boolean shoot = screenshots != null && !PageKey.UNKNOWN.equals(page) && !inventory.hasScreenshot(page);
@@ -278,9 +278,52 @@ public class CoverageWebDriverListener implements WebDriverListener {
         this.screenshots = taker;
     }
 
-    private static String withoutFragment(String url) {
-        int hash = url.indexOf('#');
-        return hash < 0 ? url : url.substring(0, hash);
+    // ── frames ────────────────────────────────────────────────────────────────
+
+    /** switchTo().frame(...) / parentFrame() / defaultContent(): scan the document the driver is now in. */
+    @Override
+    public void afterAnyTargetLocatorCall(WebDriver.TargetLocator targetLocator, java.lang.reflect.Method method,
+                                          Object[] args, Object result) {
+        String name = method.getName();
+        if (!name.equals("frame") && !name.equals("parentFrame") && !name.equals("defaultContent")) return;
+        withDriver(driver -> {
+            String url = documentUrl(driver);
+            String known = lastUrl.get();
+            if (known == null || !withoutFragment(url).equals(withoutFragment(known))) processNavigation(driver, url);
+        });
+    }
+
+    /**
+     * Page of a document URL. A frame without its own URL comes as {@code parentUrl::frameSelector}
+     * and becomes {@code /parent/template::frameSelector} — e.g. {@code /checkout::#card-frame}.
+     */
+    PageKey pageOf(String url) {
+        int sep = url == null ? -1 : url.indexOf("::");
+        if (sep < 0) return urlNormalizer.normalizeLiveUrl(url);
+        String parent = url.substring(0, sep);
+        String parentTemplate = parent.startsWith("about:") ? PageKey.UNKNOWN.getTemplate()
+                : urlNormalizer.normalizeLiveUrl(parent).getTemplate();
+        return new PageKey(parentTemplate + "::" + url.substring(sep + 2));
+    }
+
+    /** URL of the document the driver is in (frame-aware); falls back to the top-level URL. */
+    private String documentUrl(WebDriver driver) {
+        try {
+            String url = domScanner.engine().documentUrl(driver);
+            if (url != null && !url.isBlank()) return url;
+        } catch (Exception e) {
+            LOG.debug("[UiCoverage] documentUrl failed: {}", e.toString());
+        }
+        return driver.getCurrentUrl();
+    }
+
+    /** Drop the URL fragment — of the document part only: in {@code url::#frame-id} the selector stays. */
+    static String withoutFragment(String url) {
+        int sep = url.indexOf("::");
+        String head = sep < 0 ? url : url.substring(0, sep);
+        String tail = sep < 0 ? "" : url.substring(sep);
+        int hash = head.indexOf('#');
+        return (hash < 0 ? head : head.substring(0, hash)) + tail;
     }
 
     private static String elementId(WebElement element) {

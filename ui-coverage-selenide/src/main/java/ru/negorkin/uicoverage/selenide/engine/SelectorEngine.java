@@ -58,14 +58,24 @@ public class SelectorEngine {
     }
 
     /** Document and viewport size, scroll position (CSS pixels). */
-    public record PageSize(int width, int height, int viewportWidth, int viewportHeight, int scrollX, int scrollY) {}
+    public record PageSize(int width, int height, int viewportWidth, int viewportHeight, int scrollX, int scrollY,
+                           boolean inFrame) {}
 
     public PageSize pageSize(WebDriver driver) {
         Object raw = call(driver, "pageSize()");
-        if (!(raw instanceof Map<?, ?> m)) return new PageSize(0, 0, 0, 0, 0, 0);
+        if (!(raw instanceof Map<?, ?> m)) return new PageSize(0, 0, 0, 0, 0, 0, false);
         return new PageSize(JsValues.integer(m.get("width")), JsValues.integer(m.get("height")),
                 JsValues.integer(m.get("viewportWidth")), JsValues.integer(m.get("viewportHeight")),
-                JsValues.integer(m.get("scrollX")), JsValues.integer(m.get("scrollY")));
+                JsValues.integer(m.get("scrollX")), JsValues.integer(m.get("scrollY")),
+                JsValues.bool(m.get("inFrame")));
+    }
+
+    /**
+     * URL identifying the current document (the frame the driver is switched to): its own URL, or
+     * {@code parentUrl::frameSelector} for frames without one (srcdoc, about:blank).
+     */
+    public String documentUrl(WebDriver driver) {
+        return JsValues.str(call(driver, "docUrl()"));
     }
 
     /** Describe a single element (attributes, visibility, container). */

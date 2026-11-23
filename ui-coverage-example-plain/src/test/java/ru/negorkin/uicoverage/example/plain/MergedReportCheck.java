@@ -53,12 +53,17 @@ public class MergedReportCheck {
                 PlainCatalogTest.class.getName() + "#coverageWorksWithoutSpring",
                 PlainDemoTest.class.getName() + "#fillsTheOrderForm");
 
-        // Allure: each test result has a "UI coverage" attachment; each fork added the run summary
+        // Allure: each test result has a "UI coverage" attachment; each fork added the run summary.
+        // allure-results accumulates across builds without `clean` — only this build's results count
+        // (the run id is the build start time, maven.build.timestamp is UTC).
+        long buildStart = java.time.LocalDateTime.parse(runId, java.time.format.DateTimeFormatter.ofPattern("yyyyMMddHHmmssSSS"))
+                .toInstant(java.time.ZoneOffset.UTC).toEpochMilli();
         Path allure = Path.of("target", "allure-results");
         List<JsonNode> results = new ArrayList<>();
         try (var files = java.nio.file.Files.list(allure)) {
             for (Path f : files.filter(p -> p.toString().endsWith("-result.json")).toList()) {
-                results.add(new ObjectMapper().readTree(f.toFile()));
+                JsonNode r = new ObjectMapper().readTree(f.toFile());
+                if (r.path("start").asLong() >= buildStart) results.add(r);
             }
         }
         JsonNode catalogResult = results.stream()

@@ -51,6 +51,7 @@ public class PageScreenshotTaker {
     public Optional<PageScreenshot> take(WebDriver driver, PageKey page, SelectorEngine engine) {
         try {
             SelectorEngine.PageSize size = engine.pageSize(driver);
+            if (size.inFrame()) return Optional.empty();   // the driver is inside a frame: not the page
             HasCdp cdp = cdp(driver);
             byte[] jpeg;
             int width, height;
