@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head><meta charset="UTF-8"/><title>Состояния</title></head>
+<body>
+<form onsubmit="return false">
+  <input name="email" type="email" required placeholder="Email"/>
+  <label><input type="checkbox" id="agree"/> Согласен с условиями</label>
+  <button type="submit" id="submit" disabled>Отправить</button>
+  <button type="button" id="more" aria-expanded="false" aria-controls="details">Подробнее</button>
+  <div id="details" hidden>Условия…</div>
+</form>
+<script>
+  var agree = document.getElementById('agree'), submit = document.getElementById('submit');
+  agree.addEventListener('change', function () { submit.disabled = !agree.checked; });
+  document.getElementById('more').addEventListener('click', function () {
+    var open = this.getAttribute('aria-expanded') === 'true';
+    this.setAttribute('aria-expanded', String(!open));
+    document.getElementById('details').hidden = open;
+  });
+</script>
+</body>
+</html>

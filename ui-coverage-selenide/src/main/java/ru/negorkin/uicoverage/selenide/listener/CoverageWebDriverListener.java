@@ -230,7 +230,11 @@ public class CoverageWebDriverListener implements WebDriverListener {
             processNavigation(driver, r.url());
             r = domScanner.resolve(driver, pageOf(r.url()), element);
         }
-        for (ElementKey key : r.keys()) inventory.markTouched(key, type);
+        for (ElementKey key : r.keys()) {
+            inventory.markTouched(key, type);
+            DomInventoryScanner.Resolved res = r;
+            inventory.get(key).ifPresent(e -> e.recordStates(res.states(), type));
+        }
         if (r.declared()) {
             String node = elementId(element);   // $$: count distinct items touched
             for (ElementKey key : r.keys()) {

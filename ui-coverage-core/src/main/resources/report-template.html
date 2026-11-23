@@ -47,10 +47,15 @@
   td { padding: .4rem .6rem; border-bottom: 1px solid #f0f1f3; vertical-align: top; }
   tr.hl td { background: #fffbe6; }
   code { font-family: ui-monospace, monospace; font-size: .78rem; }
+  td code { word-break: break-all; }
   .state { font-size: .7rem; font-weight: 700; padding: .1rem .35rem; border-radius: 4px; color: #fff; white-space: nowrap; }
   .muted { color: #888; }
   .warnbox { background: #fff8e1; border: 1px solid #ffe082; border-radius: 8px; padding: .7rem 1rem; margin-bottom: 1rem; font-size: .85rem; }
   details summary { cursor: pointer; }
+  .st { display: inline-block; font-size: .7rem; padding: 0 .3rem; margin: 0 .15rem .15rem 0; border-radius: 3px; border: 1px solid; }
+  .st.ok { color: var(--verified); border-color: #a5d6a7; background: #f1f8e9; }
+  .st.seen { color: #555; border-color: #ddd; background: #fafafa; }
+  .st.miss { color: var(--uncovered); border-color: #ef9a9a; background: #ffebee; }
 </style>
 </head>
 <body>
@@ -115,6 +120,14 @@ function locatorOf(e) {
   }
   return '<code class="muted">' + esc(e.selectorCanonical) + '</code>';
 }
+/** Observed states (green if expected, grey otherwise) and expected-but-missing states (red). */
+function statesCell(e) {
+  const seen = Object.keys(e.observedStates || {}), expected = e.expectedStates || [], missing = e.missingStates || [];
+  if (!seen.length && !missing.length) return '<span class="muted">—</span>';
+  return seen.map(st => '<span class="st ' + (expected.includes(st) ? 'ok' : 'seen') + '" title="'
+        + (e.observedStates[st] === 'VERIFIED' ? 'проверено' : 'взаимодействие') + '">' + esc(st) + '</span>').join('')
+    + missing.map(st => '<span class="st miss" title="ожидалось, тесты не видели">' + esc(st) + ' ✗</span>').join('');
+}
 function items(e) {
   return e.collection && e.collectionSize ? ' <span class="muted">(тронуто ' + e.touchedItems + ' из ' + e.collectionSize + ')</span>' : '';
 }
@@ -131,7 +144,9 @@ function renderHeader() {
     + card('Проверка', pct(s.verificationPercent), '', 'среднее по страницам · взвешенно ' + pct(s.verificationPercentWeighted))
     + card('Задекларировано (PO)', s.totalDeclared, '', s.declaredNeverInDom + ' ни разу не отрисовались')
     + card('Не покрыто', s.untouchedDeclared, 'bad', 'есть в PO, тесты не трогали')
-    + card('Призраки', s.ghostObserved, 'warn', 'тронуты, но нет в PO');
+    + card('Призраки', s.ghostObserved, 'warn', 'тронуты, но нет в PO')
+    + (s.statesExpected ? card('Состояния', pct(s.statesPercent), cls(s.statesPercent, 80, 50),
+        s.statesCovered + ' из ' + s.statesExpected + ' ожидаемых (@UiElement states)') : '');
   if (REPORT.unmappedPageObjects && REPORT.unmappedPageObjects.length) {
     document.getElementById('unmapped').innerHTML = '<div class="warnbox"><b>PageObject без привязки к странице (unmapped)</b> — '
       + 'есть поля Selenide, но нет <code>@Page</code> / <code>@Fragment</code> / <code>ui-coverage.pages</code>; их элементы не учитываются:<br>'
@@ -203,8 +218,8 @@ function renderElementPanel() {
   const p = currentPage, panel = document.getElementById('elementPanel');
   if (!p) { panel.innerHTML = ''; return; }
   const rows = p.elements.map((e, i) => ({ e, i })).filter(x => shown.has(x.e.state) && matchesTest(x.e));
-  panel.innerHTML = '<table><thead><tr><th>Элемент</th><th>Статус</th><th>Уровень</th><th>Локатор</th><th>Объявлен</th><th>Тесты</th></tr></thead><tbody>'
-    + rows.map(({ e, i }) => '<tr id="row-' + i + '"><td>' + esc(e.displayName) + items(e) + '</td><td>' + stateBadge(e) + '</td><td>' + levelLabel(e) + '</td>'
+  panel.innerHTML = '<table><thead><tr><th>Элемент</th><th>Статус</th><th>Уровень</th><th>Состояния</th><th>Локатор</th><th>Объявлен</th><th>Тесты</th></tr></thead><tbody>'
+    + rows.map(({ e, i }) => '<tr id="row-' + i + '"><td>' + esc(e.displayName) + items(e) + '</td><td>' + stateBadge(e) + '</td><td>' + levelLabel(e) + '</td><td>' + statesCell(e) + '</td>'
       + '<td>' + locatorOf(e) + '</td><td>' + (e.declaredAt ? '<code>' + esc(e.declaredAt) + '</code>' : e.declaredIn ? '<code>' + esc(e.declaredIn) + '</code>' : '<span class="muted">—</span>') + '</td>'
       + '<td>' + testsCell(e) + '</td></tr>').join('')
     + '</tbody></table>' + (rows.length ? '' : '<div class="noshot">Нет элементов под выбранные фильтры.</div>');
@@ -221,6 +236,8 @@ function showTip(ev, e) {
   tip.innerHTML = '<b>' + esc(e.displayName) + '</b>' + items(e) + '<br>' + esc(STATES[e.state].label)
     + (e.maxInteraction ? ' · ' + levelLabel(e) : '') + '<br>' + locatorOf(e)
     + (e.declaredAt ? '<br><span style="color:#aaa">' + esc(e.declaredAt) + '</span>' : '')
+    + (Object.keys(e.observedStates || {}).length ? '<br>Состояния: ' + esc(Object.keys(e.observedStates).join(', ')) : '')
+    + ((e.missingStates || []).length ? '<br><span style="color:#ef9a9a">Не проверены: ' + esc(e.missingStates.join(', ')) + '</span>' : '')
     + (Object.keys(e.tests || {}).length ? '<br>Тесты: ' + Object.keys(e.tests).map(t => esc(shortTest(t))).join(', ') : '');
   tip.style.display = 'block';
   const x = Math.min(ev.clientX + 14, window.innerWidth - tip.offsetWidth - 8);

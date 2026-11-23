@@ -4,6 +4,7 @@ import ru.negorkin.uicoverage.core.model.CoverageEntry;
 import ru.negorkin.uicoverage.core.model.Origin;
 
 import java.util.Set;
+import java.util.List;
 import java.util.stream.Collectors;
 
 /** Immutable snapshot of a single element's coverage state for the report. */
@@ -28,6 +29,9 @@ public final class ElementCoverage {
     private final ru.negorkin.uicoverage.core.model.Rect rect;   // on the page screenshot
     private final int         collectionSize;     // $$: items matched (M)
     private final int         touchedItems;       // $$: distinct items touched (N)
+    private final java.util.Map<String, String> observedStates;   // state -> INTERACTED | VERIFIED
+    private final List<String> expectedStates;    // @UiElement(states)
+    private final List<String> missingStates;     // expected, never observed
 
     public ElementCoverage(CoverageEntry e) {
         this.selectorCanonical  = e.getKey().getSelector().getCanonical();
@@ -51,6 +55,11 @@ public final class ElementCoverage {
         this.rect               = e.getRect();
         this.collectionSize     = e.getCollectionSize();
         this.touchedItems       = e.isCollection() ? e.getTouchedItems() : 0;
+        java.util.Map<String, String> st = new java.util.LinkedHashMap<>();
+        e.getObservedStates().forEach((k, v) -> st.put(k, v.name()));
+        this.observedStates     = java.util.Collections.unmodifiableMap(st);
+        this.expectedStates     = e.getExpectedStates();
+        this.missingStates      = e.getMissingStates();
     }
 
     /**
@@ -86,4 +95,7 @@ public final class ElementCoverage {
     public ru.negorkin.uicoverage.core.model.Rect getRect() { return rect; }
     public int         getCollectionSize()     { return collectionSize; }
     public int         getTouchedItems()       { return touchedItems; }
+    public java.util.Map<String, String> getObservedStates() { return observedStates; }
+    public List<String> getExpectedStates()   { return expectedStates; }
+    public List<String> getMissingStates()    { return missingStates; }
 }

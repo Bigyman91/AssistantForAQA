@@ -76,6 +76,9 @@ public final class CoverageReport {
         /** Interacted elements / all elements, over all pages (the plain average above weights pages equally). */
         private final double interactionPercentWeighted;
         private final double verificationPercentWeighted;
+        /** Expected states ({@code @UiElement(states)}) and how many of them tests observed. */
+        private final int    statesExpected;
+        private final int    statesCovered;
 
         public Summary(int totalPages, int visitedPages,
                        int totalDeclared, int totalObserved,
@@ -86,6 +89,24 @@ public final class CoverageReport {
                        double verificationPercent,
                        double interactionPercentWeighted,
                        double verificationPercentWeighted) {
+            this(totalPages, visitedPages, totalDeclared, totalObserved, touched, untouchedDeclared, ghostObserved,
+                 declaredNeverInDom, pagesCoveragePercent, interactionPercent, verificationPercent,
+                 interactionPercentWeighted, verificationPercentWeighted, 0, 0);
+        }
+
+        public Summary(int totalPages, int visitedPages,
+                       int totalDeclared, int totalObserved,
+                       int touched, int untouchedDeclared,
+                       int ghostObserved, int declaredNeverInDom,
+                       double pagesCoveragePercent,
+                       double interactionPercent,
+                       double verificationPercent,
+                       double interactionPercentWeighted,
+                       double verificationPercentWeighted,
+                       int statesExpected,
+                       int statesCovered) {
+            this.statesExpected = statesExpected;
+            this.statesCovered  = statesCovered;
             this.totalPages            = totalPages;
             this.visitedPages          = visitedPages;
             this.totalDeclared         = totalDeclared;
@@ -114,5 +135,10 @@ public final class CoverageReport {
         public double getVerificationPercent()  { return verificationPercent; }
         public double getInteractionPercentWeighted()  { return interactionPercentWeighted; }
         public double getVerificationPercentWeighted() { return verificationPercentWeighted; }
+        public int    getStatesExpected()       { return statesExpected; }
+        public int    getStatesCovered()        { return statesCovered; }
+        public double getStatesPercent() {
+            return statesExpected == 0 ? 0.0 : Math.round(statesCovered * 1000.0 / statesExpected) / 10.0;
+        }
     }
 }

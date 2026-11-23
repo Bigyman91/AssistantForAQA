@@ -88,7 +88,8 @@ public final class UiCoverage {
                     Path.of(config.outputDir, "screenshots"), config.report.screenshotMaxHeight,
                     config.report.screenshotQuality));
         }
-        this.calculator = new CoverageCalculator(config.knownPages.size());
+        this.calculator = new CoverageCalculator(
+                config.knownPages.stream().map(p -> normalizer.normalizeTemplate(p).getTemplate()).toList());
         this.jsonWriter = new JsonReportWriter(Path.of(config.outputDir));
         this.htmlWriter = new HtmlReportWriter(Path.of(config.outputDir));
         this.thresholdChecker = new CoverageThresholdChecker(
@@ -253,7 +254,8 @@ public final class UiCoverage {
         return Snapshots.withLock(raw, () -> {
             Snapshots.write(Snapshots.of(inventory, config.runId, config.knownPages.size(),
                     config.thresholds.pages, config.thresholds.elements, config.thresholds.failOnThreshold,
-                    unmappedPageObjects(), config.thresholds.noRegression, config.thresholds.baseline),
+                    unmappedPageObjects(), config.thresholds.noRegression, config.thresholds.baseline,
+                    config.knownPages.stream().map(p -> normalizer.normalizeTemplate(p).getTemplate()).toList()),
                     raw.resolve(snapshotFile));
             List<InventorySnapshot> all = Snapshots.readAll(raw, config.runId);
             LOG.info("[UiCoverage] Run {}: merging {} snapshot(s).", config.runId, all.size());

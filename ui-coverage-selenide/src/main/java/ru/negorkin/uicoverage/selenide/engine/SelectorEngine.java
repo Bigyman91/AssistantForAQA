@@ -105,10 +105,10 @@ public class SelectorEngine {
     public Resolution resolve(WebDriver driver, WebElement element, Map<String, PoLocator> locators) {
         Object raw = call(driver, "resolve(arguments[0], arguments[1])",
                 unwrap(element), JsValues.locators(locators));
-        if (!(raw instanceof Map<?, ?> m)) return new Resolution(null, List.of(), null);
+        if (!(raw instanceof Map<?, ?> m)) return new Resolution(null, List.of(), null, List.of());
         Object url = m.get("url");
         return new Resolution(ElementInfo.from(m.get("element")), JsValues.strings(m.get("locators")),
-                url == null ? null : url.toString());
+                url == null ? null : url.toString(), JsValues.strings(m.get("states")));
     }
 
     /** Evaluate PageObject locators on the current page. */
@@ -137,8 +137,9 @@ public class SelectorEngine {
      * @param element    description of the element (or of its {@code <select>} for an option)
      * @param locatorIds ids of the locators pointing to it; empty → not declared in any PageObject
      * @param url        {@code location.href} at resolution time
+     * @param states     state of the element at that moment (enabled/disabled, checked, empty/filled...)
      */
-    public record Resolution(ElementInfo element, List<String> locatorIds, String url) {}
+    public record Resolution(ElementInfo element, List<String> locatorIds, String url, List<String> states) {}
 
     // ── plumbing ──────────────────────────────────────────────────────────────
 

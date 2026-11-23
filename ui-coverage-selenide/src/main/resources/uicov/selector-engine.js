@@ -656,6 +656,30 @@
      * to its {@code <select>} / {@code <datalist>} (Selenide's selectOption clicks options).
      * Returns {element: describe(el), locators: [id]}.
      */
+    /** State of an element as a test sees it (see @UiElement(states) for the vocabulary). */
+    function statesOf(el) {
+        var s = [], t = tagOf(el), type = lower(attr(el, "type")), role = attr(el, "role");
+        var disabled = el.disabled === true || attr(el, "aria-disabled") === "true";
+        s.push(disabled ? "disabled" : "enabled");
+        if (el.readOnly === true || attr(el, "aria-readonly") === "true") s.push("readonly");
+        if (type === "checkbox" || type === "radio" || role === "checkbox" || role === "radio" || role === "switch"
+                || el.hasAttribute("aria-checked")) {
+            s.push(el.checked === true || attr(el, "aria-checked") === "true" ? "checked" : "unchecked");
+        }
+        if (el.hasAttribute("aria-expanded")) s.push(attr(el, "aria-expanded") === "true" ? "expanded" : "collapsed");
+        var value = typeof el.value === "string" ? el.value : "";
+        if (attr(el, "aria-invalid") === "true"
+                || (el.willValidate && el.validity && !el.validity.valid && value !== "")) s.push("invalid");
+        var textual = (t === "input" && !/^(checkbox|radio|submit|button|reset|image|hidden|file|range|color)$/.test(type))
+                || t === "textarea" || t === "select" || attr(el, "contenteditable") === "true";
+        if (textual) {
+            var v = attr(el, "contenteditable") === "true" ? (el.textContent || "").trim() : value;
+            s.push(v === "" ? "empty" : "filled");
+        }
+        if (!isVisible(el)) s.push("hidden");
+        return s;
+    }
+
     function resolve(el, locators) {
         var target = el, ids = matchIds(el, locators);
         if (!ids.length && (tagOf(el) === "option" || tagOf(el) === "optgroup")) {
@@ -667,7 +691,8 @@
         }
         // element: only needed (as a key) when no PageObject locator matched
         // url: lets the caller notice SPA route changes without an extra getCurrentUrl() round-trip
-        return { element: ids.length ? null : describeKey(target), locators: ids, url: docUrl() };
+        return { element: ids.length ? null : describeKey(target), locators: ids, url: docUrl(),
+                 states: statesOf(target) };
     }
 
     function matchIds(el, locators) {
@@ -829,6 +854,7 @@
         scan: scan,
         scanIfChanged: scanIfChanged,
         docUrl: docUrl,
+        statesOf: statesOf,
         locate: locate,
         matchLocators: function (locators) { return matchLocators(locators, false).results; },
         pageSize: function () {

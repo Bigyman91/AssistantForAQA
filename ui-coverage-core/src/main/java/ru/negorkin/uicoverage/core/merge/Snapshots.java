@@ -44,12 +44,13 @@ public final class Snapshots {
                                        double thresholdPages, double thresholdElements, boolean failOnThreshold,
                                        List<String> unmappedPageObjects) {
         return of(inventory, runId, knownPagesTotal, thresholdPages, thresholdElements, failOnThreshold,
-                unmappedPageObjects, false, null);
+                unmappedPageObjects, false, null, List.of());
     }
 
     public static InventorySnapshot of(CoverageInventory inventory, String runId, int knownPagesTotal,
                                        double thresholdPages, double thresholdElements, boolean failOnThreshold,
-                                       List<String> unmappedPageObjects, boolean noRegression, String baselineReport) {
+                                       List<String> unmappedPageObjects, boolean noRegression, String baselineReport,
+                                       List<String> knownPages) {
         List<InventorySnapshot.Entry> entries = inventory.allEntries().stream().map(Snapshots::entry).toList();
         List<String> visited = inventory.visitedPages().stream().map(PageKey::getTemplate).sorted().toList();
         Map<String, List<String>> pageTests = new TreeMap<>();
@@ -62,7 +63,7 @@ public final class Snapshots {
                 unmappedPageObjects, pageTests,
                 inventory.screenshots().entrySet().stream()
                         .collect(Collectors.toMap(x -> x.getKey().getTemplate(), Map.Entry::getValue)),
-                noRegression, baselineReport);
+                noRegression, baselineReport, knownPages);
     }
 
     private static InventorySnapshot.Entry entry(CoverageEntry e) {
@@ -78,7 +79,9 @@ public final class Snapshots {
                 e.getDeclaredAt(),
                 e.getTests().entrySet().stream().collect(Collectors.toMap(Map.Entry::getKey, x -> x.getValue().name())),
                 e.getSuggestedCss(), e.getSuggestedXpath(),
-                e.getRect(), e.getCollectionSize(), e.isCollection() ? e.getTouchedItems() : 0);
+                e.getRect(), e.getCollectionSize(), e.isCollection() ? e.getTouchedItems() : 0,
+                e.getObservedStates().entrySet().stream().collect(Collectors.toMap(Map.Entry::getKey, x -> x.getValue().name())),
+                e.getExpectedStates());
     }
 
     // ── files ────────────────────────────────────────────────────────────────
@@ -160,6 +163,8 @@ public final class Snapshots {
         if (e.declaredAt() != null) entry.setDeclaredAt(e.declaredAt());
         if (e.rect() != null && entry.getRect() == null) entry.setRect(e.rect());
         entry.updateCollectionSize(e.collectionSize());
+        entry.setExpectedStates(e.expectedStates());
+        e.observedStates().forEach((state, level) -> entry.recordStates(List.of(state), InteractionType.valueOf(level)));
         entry.addTouchedItems(e.touchedItems());
         if (e.suggestedCss() != null || e.suggestedXpath() != null) {
             entry.setSuggestion(e.suggestedCss(), e.suggestedXpath());

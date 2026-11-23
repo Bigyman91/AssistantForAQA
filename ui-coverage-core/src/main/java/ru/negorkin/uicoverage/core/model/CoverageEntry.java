@@ -38,6 +38,11 @@ public final class CoverageEntry {
     /** ElementsCollection: distinct items touched (N) — node ids in this JVM + counts from other forks. */
     private final Set<String> touchedNodes = java.util.concurrent.ConcurrentHashMap.newKeySet();
     private volatile int     touchedItemsElsewhere;
+    /** States the element was in when tests touched it → deepest level in that state. */
+    private final java.util.concurrent.ConcurrentHashMap<String, InteractionType> observedStates =
+            new java.util.concurrent.ConcurrentHashMap<>();
+    /** {@code @UiElement(states = ...)}: states the tests are expected to cover. */
+    private volatile java.util.List<String> expectedStates = java.util.List.of();
 
     public CoverageEntry(ElementKey key, String displayName) {
         this.key         = key;
@@ -124,6 +129,20 @@ public final class CoverageEntry {
     public String  getSuggestedXpath()          { return suggestedXpath; }
     public boolean hasSuggestion()              { return suggestedCss != null || suggestedXpath != null; }
     public void    setSuggestion(String css, String xpath) { this.suggestedCss = css; this.suggestedXpath = xpath; }
+    /** Record the states the element was in during a touch of level {@code type}. */
+    public void    recordStates(java.util.Collection<String> states, InteractionType type) {
+        if (states == null || type == null) return;
+        for (String s : states) observedStates.merge(s, type, (a, b) -> b.ordinal() > a.ordinal() ? b : a);
+    }
+    public java.util.SortedMap<String, InteractionType> getObservedStates() { return new java.util.TreeMap<>(observedStates); }
+    public java.util.List<String> getExpectedStates() { return expectedStates; }
+    public void    setExpectedStates(java.util.Collection<String> states) {
+        if (states != null && !states.isEmpty()) this.expectedStates = java.util.List.copyOf(new java.util.LinkedHashSet<>(states));
+    }
+    /** Expected states never observed during a touch. */
+    public java.util.List<String> getMissingStates() {
+        return expectedStates.stream().filter(s -> !observedStates.containsKey(s)).toList();
+    }
     public Rect    getRect()                    { return rect; }
     public void    setRect(Rect r)              { if (r != null && !r.isEmpty()) this.rect = r; }
     public int     getCollectionSize()          { return collectionSize; }

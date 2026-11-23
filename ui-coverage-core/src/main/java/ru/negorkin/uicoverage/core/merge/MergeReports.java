@@ -53,7 +53,10 @@ public final class MergeReports {
         InventorySnapshot first = snapshots.get(0);
         int knownPages = snapshots.stream().mapToInt(InventorySnapshot::knownPagesTotal).max().orElse(0);
 
-        CoverageReport report = new CoverageCalculator(knownPages).calculate(inventory)
+        List<String> knownList = snapshots.stream().flatMap(s -> s.knownPages().stream()).distinct().toList();
+        CoverageCalculator calculator = knownList.isEmpty() ? new CoverageCalculator(knownPages)
+                : new CoverageCalculator(knownList);
+        CoverageReport report = calculator.calculate(inventory)
                 .withUnmappedPageObjects(Snapshots.unmapped(snapshots));
         new JsonReportWriter(outputDir).write(report);
         new HtmlReportWriter(outputDir).write(report);

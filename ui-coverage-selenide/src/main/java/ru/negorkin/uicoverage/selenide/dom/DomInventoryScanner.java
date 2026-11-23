@@ -171,8 +171,8 @@ public class DomInventoryScanner {
      * @param keys see {@link #resolveElements}
      * @param url  {@code location.href}, or null if the element could not be resolved
      */
-    public record Resolved(List<ElementKey> keys, String url, boolean declared) {
-        static final Resolved NONE = new Resolved(List.of(), null, false);
+    public record Resolved(List<ElementKey> keys, String url, boolean declared, List<String> states) {
+        static final Resolved NONE = new Resolved(List.of(), null, false, List.of());
     }
 
     /** Like {@link #resolveElements}, also returning the current URL (lets callers detect SPA navigation). */
@@ -189,10 +189,11 @@ public class DomInventoryScanner {
                     PageObjectElement field = po.byId().get(id);
                     if (field != null) keys.add(field.key());
                 }
-                return new Resolved(List.copyOf(keys), r.url(), true);
+                return new Resolved(List.copyOf(keys), r.url(), true, r.states());
             }
             if (r.element() != null) {
-                return new Resolved(List.of(resolver.fromAttributes(pageKey, r.element().attributes())), r.url(), false);
+                return new Resolved(List.of(resolver.fromAttributes(pageKey, r.element().attributes())), r.url(), false,
+                        r.states());
             }
             LOG.debug("[UiCoverage] resolveElements: engine returned no description");
         } catch (Exception e) {

@@ -134,6 +134,15 @@ private SelenideElement internalHelper = $(".hidden");
 
 - `name` — отображаемое имя в отчёте (по умолчанию — имя поля).
 - `ignore = true` — поле не включается в инвентарь.
+- `states = {...}` — состояния, в которых тесты должны увидеть элемент: `enabled`, `disabled`, `readonly`,
+  `checked`, `unchecked`, `expanded`, `collapsed`, `empty`, `filled`, `invalid`, `hidden`.
+  Состояние фиксируется в момент касания (для клика — до клика). Отчёт показывает увиденные состояния
+  и ожидаемые, но не проверенные (`expanded ✗`), сводка — «Состояния: N из M».
+
+```java
+@UiElement(name = "Submit", states = {"disabled", "enabled"})
+private SelenideElement submit = $("#submit");
+```
 
 ### Фреймы (iframe)
 

@@ -260,18 +260,15 @@ public class JavaParserPageObjectScanner {
                     .orElse(null);
             String at = sourceFile == null ? null
                     : displayPath(sourceFile) + ":" + var.getBegin().map(p -> p.line).orElse(0);
-            count += register(pageKey, className, fieldName, resolveDisplayName(field, fieldName), locator, at);
+            count += register(pageKey, className, fieldName, resolveDisplayName(field, fieldName), locator, at,
+                    expectedStates(field));
         }
         return count;
     }
 
     /** Add one field to the inventory and the registry. */
-    private int register(PageKey pageKey, String className, String fieldName, String displayName, PoLocator locator) {
-        return register(pageKey, className, fieldName, displayName, locator, null);
-    }
-
     private int register(PageKey pageKey, String className, String fieldName, String displayName,
-                         PoLocator locator, String declaredAt) {
+                         PoLocator locator, String declaredAt, List<String> expectedStates) {
         String declaredIn = className + "#" + fieldName;
         Selector   selector = locator != null ? locator.toSelector() : Selector.ofFieldName(fieldName);
         ElementKey key      = new ElementKey(pageKey, selector);
@@ -281,6 +278,7 @@ public class JavaParserPageObjectScanner {
                 .selectorResolution(locator != null ? "static" : "dynamic")
                 .locator(locator)
                 .declaredAt(declaredAt)
+                .expectedStates(expectedStates)
                 .build(), Origin.PAGE_OBJECT);
         registry.register(new PageObjectElement(key, locator, declaredIn, displayName));
         if (locator == null) {
@@ -307,7 +305,8 @@ public class JavaParserPageObjectScanner {
                 if (ui != null && ui.ignore()) continue;
                 String display = ui != null && !ui.name().isBlank() ? ui.name() : f.getName();
                 PoLocator locator = findBy(f, type.equals("ElementsCollection")).orElse(null);
-                count += register(pageKey, c.getSimpleName(), f.getName(), display, locator);
+                count += register(pageKey, c.getSimpleName(), f.getName(), display, locator, null,
+                        ui != null ? List.of(ui.states()) : List.of());
             }
         }
         return count;
@@ -431,6 +430,23 @@ public class JavaParserPageObjectScanner {
     }
 
     // ── display name ─────────────────────────────────────────────────────────
+
+    /** {@code @UiElement(states = {"disabled", "enabled"})} or {@code states = "disabled"}. */
+    private static List<String> expectedStates(FieldDeclaration field) {
+        for (var ann : field.getAnnotations()) {
+            if (!ann.getNameAsString().equals("UiElement") || !(ann instanceof NormalAnnotationExpr n)) continue;
+            for (var pair : n.getPairs()) {
+                if (!pair.getNameAsString().equals("states")) continue;
+                Expression v = pair.getValue();
+                if (v instanceof StringLiteralExpr s) return List.of(s.asString());
+                if (v instanceof ArrayInitializerExpr arr) {
+                    return arr.getValues().stream().filter(StringLiteralExpr.class::isInstance)
+                            .map(x -> ((StringLiteralExpr) x).asString()).toList();
+                }
+            }
+        }
+        return List.of();
+    }
 
     private String resolveDisplayName(FieldDeclaration field, String fieldName) {
         // @UiElement(name="...")

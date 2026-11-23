@@ -20,6 +20,7 @@ import java.util.Set;
  * @param screenshots       page template → screenshot metadata (files in {@code <output-dir>/screenshots})
  * @param noRegression      fail the merge step when coverage got worse than {@code baselineReport}
  * @param baselineReport    path of the baseline report.json, or null
+ * @param knownPages        known page templates (page coverage denominator)
  */
 public record InventorySnapshot(String runId,
                                 long pid,
@@ -34,12 +35,14 @@ public record InventorySnapshot(String runId,
                                 java.util.Map<String, List<String>> pageTests,
                                 java.util.Map<String, ru.negorkin.uicoverage.core.model.PageScreenshot> screenshots,
                                 boolean noRegression,
-                                String baselineReport) {
+                                String baselineReport,
+                                List<String> knownPages) {
 
     public InventorySnapshot {
         unmappedPageObjects = unmappedPageObjects == null ? List.of() : List.copyOf(unmappedPageObjects);
         pageTests = pageTests == null ? java.util.Map.of() : java.util.Map.copyOf(pageTests);
         screenshots = screenshots == null ? java.util.Map.of() : java.util.Map.copyOf(screenshots);
+        knownPages = knownPages == null ? List.of() : List.copyOf(knownPages);
     }
 
 
@@ -63,9 +66,13 @@ public record InventorySnapshot(String runId,
                         String suggestedXpath,
                         ru.negorkin.uicoverage.core.model.Rect rect,
                         int collectionSize,
-                        int touchedItems) {
+                        int touchedItems,
+                        java.util.Map<String, String> observedStates,
+                        List<String> expectedStates) {
         public Entry {
             tests = tests == null ? java.util.Map.of() : java.util.Map.copyOf(tests);
+            observedStates = observedStates == null ? java.util.Map.of() : java.util.Map.copyOf(observedStates);
+            expectedStates = expectedStates == null ? List.of() : List.copyOf(expectedStates);
         }
     }
 }

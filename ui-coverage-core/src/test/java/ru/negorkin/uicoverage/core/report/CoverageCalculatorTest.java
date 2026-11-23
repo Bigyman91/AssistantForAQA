@@ -157,4 +157,19 @@ public class CoverageCalculatorTest {
         assertThat(html).contains("unmapped", "ru.example.HelperWidget", "взвешенно")
                         .doesNotContain("threshold 60%");
     }
+
+    /** Regression: visiting pages outside known-pages gave "600%" page coverage. */
+    @Test
+    public void pagesOutsideKnownListDoNotInflatePageCoverage() {
+        CoverageInventory inv = new CoverageInventory();
+        for (String p : new String[]{"/catalog", "/frames", "/states"}) inv.markPageVisited(new PageKey(p));
+
+        CoverageReport.Summary byList = new CoverageCalculator(java.util.List.of("/catalog", "/login")).calculate(inv).getSummary();
+        assertThat(byList.getVisitedPages()).isEqualTo(1);
+        assertThat(byList.getTotalPages()).isEqualTo(2);
+        assertThat(byList.getPagesCoveragePercent()).isEqualTo(50.0);
+
+        CoverageReport.Summary byCount = new CoverageCalculator(1).calculate(inv).getSummary();
+        assertThat(byCount.getPagesCoveragePercent()).as("count-only constructor never exceeds 100%").isEqualTo(100.0);
+    }
 }

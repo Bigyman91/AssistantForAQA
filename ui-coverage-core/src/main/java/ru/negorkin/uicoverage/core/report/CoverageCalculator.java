@@ -13,9 +13,18 @@ import java.util.stream.Collectors;
 public class CoverageCalculator {
 
     private final int knownPagesTotal;
+    /** Known page templates; when given, page coverage = visited known pages / known pages. */
+    private final Set<PageKey> knownPages;
 
+    /** Only the number of known pages: visited pages are capped at it. Prefer the list constructor. */
     public CoverageCalculator(int knownPagesTotal) {
         this.knownPagesTotal = knownPagesTotal;
+        this.knownPages = Set.of();
+    }
+
+    public CoverageCalculator(Collection<String> knownPageTemplates) {
+        this.knownPages = knownPageTemplates.stream().map(PageKey::new).collect(Collectors.toUnmodifiableSet());
+        this.knownPagesTotal = this.knownPages.size();
     }
 
     public CoverageReport calculate(CoverageInventory inventory) {
@@ -48,7 +57,12 @@ public class CoverageCalculator {
                     .count();
         }
 
+        if (!knownPages.isEmpty()) {
+            // pages outside the known list are reported, but do not count towards page coverage
+            visitedPages = (int) inventory.visitedPages().stream().filter(knownPages::contains).count();
+        }
         int totalPages = knownPagesTotal > 0 ? knownPagesTotal : byPage.size();
+        visitedPages = Math.min(visitedPages, Math.max(totalPages, 0));
         double pagesPercent    = totalPages == 0 ? 0.0 : (visitedPages * 100.0) / totalPages;
         double interactPct     = pages.stream().mapToDouble(PageCoverage::interactionPercent)
                                        .average().orElse(0.0);
@@ -70,7 +84,9 @@ public class CoverageCalculator {
                 touched, untouchedDeclared,
                 ghost, neverInDom,
                 round(pagesPercent), round(interactPct), round(verifyPct),
-                round(weighted(all, InteractionType.INTERACTED)), round(weighted(all, InteractionType.VERIFIED))
+                round(weighted(all, InteractionType.INTERACTED)), round(weighted(all, InteractionType.VERIFIED)),
+                all.stream().mapToInt(e -> e.getExpectedStates().size()).sum(),
+                all.stream().mapToInt(e -> e.getExpectedStates().size() - e.getMissingStates().size()).sum()
         );
 
         return new CoverageReport(Instant.now(), summary, pages, weak, tests(inventory, all));

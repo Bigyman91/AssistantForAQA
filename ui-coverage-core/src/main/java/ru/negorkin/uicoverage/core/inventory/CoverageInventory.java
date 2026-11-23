@@ -84,6 +84,7 @@ public class CoverageInventory {
             if ("dynamic".equals(element.getSelectorResolution())) {
                 entry.setSelectorResolution("dynamic");
             }
+            entry.setExpectedStates(element.getExpectedStates());
             if (element.getDeclaredAt() != null) {
                 entry.setDeclaredAt(element.getDeclaredAt());
             }

@@ -22,4 +22,10 @@ public @interface UiElement {
     String name() default "";
     /** When {@code true} the field is excluded from the inventory entirely. */
     boolean ignore() default false;
+    /**
+     * States the tests are expected to see the element in; the report lists those never observed.
+     * Vocabulary: {@code enabled, disabled, readonly, checked, unchecked, expanded, collapsed,
+     * empty, filled, invalid, hidden}.
+     */
+    String[] states() default {};
 }
