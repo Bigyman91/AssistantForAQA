@@ -12,6 +12,7 @@ import java.io.IOException;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -78,6 +79,20 @@ public class MergedReportCheck {
         assertThat(results).filteredOn(r -> r.path("name").asText().equals("UI coverage report"))
                 .as("one summary per fork, same history id").hasSize(2)
                 .allSatisfy(r -> assertThat(r.path("historyId").asText()).isEqualTo("ui-coverage-report"));
+
+        // analytics (ui-coverage.yml → analytics.files): coverage weighted by real traffic
+        JsonNode usage = report.get("usage");
+        assertThat(usage.isNull()).as("usage section").isFalse();
+        JsonNode topPage = usage.get("pages").get(0);
+        assertThat(topPage.get("page").asText()).as("traffic without any test is the top risk").isEqualTo("/orders.html");
+        assertThat(topPage.get("tested").asBoolean()).isFalse();
+        assertThat(usage.get("weightedInteraction").asDouble())
+                .isLessThan(report.get("summary").get("interactionPercent").asDouble());
+        Map<String, Double> elementRisk = new java.util.HashMap<>();
+        usage.get("elements").forEach(e -> elementRisk.put(e.get("element").asText(), e.get("risk").asDouble()));
+        assertThat(elementRisk).containsEntry("Search button", 0.0);
+        assertThat(elementRisk.get("Promo close")).isPositive();
+        assertThat(elementRisk.get("Неучтённая кнопка")).isPositive();
 
         ElementTestMap map = ElementTestMap.read(OUT.resolve(ElementTestMap.FILE));
         assertThat(map.impacted(List.of("ui-coverage-example-plain/src/test/java/ru/negorkin/uicoverage/example/plain/pages/DemoPage.java")))

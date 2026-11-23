@@ -54,6 +54,14 @@ public class UiCoverageConfig {
     public Inspector inspector = new Inspector();
     public Report report = new Report();
     public Allure allure = new Allure();
+    public Analytics analytics = new Analytics();
+
+    /** Real usage: analytics CSV exports (Yandex Metrica, GA4, Matomo, or page,views / element,clicks). */
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public static class Analytics {
+        @JsonDeserialize(using = StringListDeserializer.class)
+        public List<String> files = new ArrayList<>();
+    }
 
     /** Used when ui-coverage-allure (and Allure 2.x) is on the classpath. */
     @JsonIgnoreProperties(ignoreUnknown = true)

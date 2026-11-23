@@ -70,6 +70,7 @@
     <button id="tabPages" class="on">Страницы</button>
     <button id="tabTests">Тесты</button>
     <button id="tabQuality">Качество PO</button>
+    <button id="tabRisks" style="display:none">Риски (трафик)</button>
   </div>
   <div id="viewPages" class="layout">
     <div class="side" id="pageList"></div>
@@ -80,6 +81,7 @@
   </div>
   <div id="viewTests" style="display:none"><div class="panel" id="testPanel"></div></div>
   <div id="viewQuality" style="display:none"><div class="panel" id="qualityPanel"></div></div>
+  <div id="viewRisks" style="display:none"><div class="panel" id="riskPanel"></div></div>
 </main>
 <div id="tip"></div>
 
@@ -148,7 +150,9 @@ function renderHeader() {
     + card('Не покрыто', s.untouchedDeclared, 'bad', 'есть в PO, тесты не трогали')
     + card('Призраки', s.ghostObserved, 'warn', 'тронуты, но нет в PO')
     + (s.statesExpected ? card('Состояния', pct(s.statesPercent), cls(s.statesPercent, 80, 50),
-        s.statesCovered + ' из ' + s.statesExpected + ' ожидаемых (@UiElement states)') : '');
+        s.statesCovered + ' из ' + s.statesExpected + ' ожидаемых (@UiElement states)') : '')
+    + (REPORT.usage ? card('С учётом трафика', pct(REPORT.usage.weightedInteraction), cls(REPORT.usage.weightedInteraction, 60, 40),
+        'покрытие, взвешенное по просмотрам страниц') : '');
   if (REPORT.unmappedPageObjects && REPORT.unmappedPageObjects.length) {
     document.getElementById('unmapped').innerHTML = '<div class="warnbox"><b>PageObject без привязки к странице (unmapped)</b> — '
       + 'есть поля Selenide, но нет <code>@Page</code> / <code>@Fragment</code> / <code>ui-coverage.pages</code>; их элементы не учитываются:<br>'
@@ -286,8 +290,27 @@ function renderQuality() {
   }).join('');
 }
 
+// ── risks (analytics) ──────────────────────────────────────────────────────
+const share = v => (Math.round(v * 1000) / 10).toFixed(1) + '%';
+function renderRisks() {
+  const u = REPORT.usage;
+  if (!u) return;
+  document.getElementById('tabRisks').style.display = '';
+  const pages = '<h3>Страницы по риску <span class="muted">риск = доля трафика × (1 − покрытие)</span></h3>'
+    + '<table><thead><tr><th>Страница</th><th>Просмотры</th><th>Доля</th><th>Покрытие</th><th>Риск</th></tr></thead><tbody>'
+    + u.pages.map(p => '<tr><td><code>' + esc(p.page) + '</code>' + (p.tested ? '' : ' <span class="state" style="background:var(--uncovered)">тестов нет</span>') + '</td>'
+      + '<td>' + p.views + '</td><td>' + share(p.share) + '</td><td class="' + cls(p.interactionPercent, 80, 50) + '">' + pct(p.interactionPercent) + '</td>'
+      + '<td><b>' + share(p.risk) + '</b></td></tr>').join('') + '</tbody></table>';
+  const elements = u.elements.length ? '<h3>Элементы по риску <span class="muted">риск = доля кликов, если элемент не покрыт</span></h3>'
+    + '<table><thead><tr><th>Страница</th><th>Элемент</th><th>Клики</th><th>Доля</th><th>Статус</th><th>Риск</th><th>Сопоставлен по</th></tr></thead><tbody>'
+    + u.elements.map(e => '<tr><td><code>' + esc(e.page) + '</code></td><td>' + esc(e.element) + '</td><td>' + e.clicks + '</td>'
+      + '<td>' + share(e.share) + '</td><td>' + (STATES[e.state] ? '<span class="state" style="background:' + STATES[e.state].color + '">' + esc(STATES[e.state].label) + '</span>' : '<span class="muted">' + esc(e.state) + '</span>') + '</td>'
+      + '<td><b>' + share(e.risk) + '</b></td><td class="muted">' + esc(e.matchedBy) + '</td></tr>').join('') + '</tbody></table>' : '';
+  document.getElementById('riskPanel').innerHTML = pages + elements;
+}
+
 // ── tabs & start ───────────────────────────────────────────────────────────
-const TABS = { tabPages: 'viewPages', tabTests: 'viewTests', tabQuality: 'viewQuality' };
+const TABS = { tabPages: 'viewPages', tabTests: 'viewTests', tabQuality: 'viewQuality', tabRisks: 'viewRisks' };
 Object.keys(TABS).forEach(id => document.getElementById(id).onclick = () => switchTab(id));
 function switchTab(active) {
   Object.entries(TABS).forEach(([tab, view]) => {
@@ -304,6 +327,8 @@ currentPage = REPORT.pages.find(p => p.pageKey === linked)
 renderPages();
 renderTests();
 renderQuality();
+renderRisks();
+if (location.hash === "#risks" && REPORT.usage) switchTab("tabRisks");
 if (location.hash === "#quality") switchTab("tabQuality");   // link to the quality tab
 if (location.hash === "#tests") switchTab("tabTests");
 </script>

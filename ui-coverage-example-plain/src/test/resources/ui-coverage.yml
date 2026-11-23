@@ -8,6 +8,10 @@ ui-coverage:
       - src/test/java
     base-packages:
       - ru.negorkin.uicoverage.example.plain.pages
+  analytics:
+    files:
+      - src/test/resources/analytics/pages-metrica.csv
+      - src/test/resources/analytics/clicks.csv
   thresholds:
     elements: 50
     fail-on-threshold: true

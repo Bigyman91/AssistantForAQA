@@ -22,6 +22,9 @@ import java.util.Set;
  * @param baselineReport    path of the baseline report.json, or null
  * @param knownPages        known page templates (page coverage denominator)
  * @param duplicates        page template → groups of PageObject fields locating the same node
+ * @param analyticsFiles    analytics CSV files to weight the merged report with
+ * @param baseUrl           URL normalisation settings (to map analytics URLs to page templates)
+ * @param urlPatterns
  */
 public record InventorySnapshot(String runId,
                                 long pid,
@@ -38,7 +41,10 @@ public record InventorySnapshot(String runId,
                                 boolean noRegression,
                                 String baselineReport,
                                 List<String> knownPages,
-                                java.util.Map<String, List<List<String>>> duplicates) {
+                                java.util.Map<String, List<List<String>>> duplicates,
+                                List<String> analyticsFiles,
+                                String baseUrl,
+                                List<String> urlPatterns) {
 
     public InventorySnapshot {
         unmappedPageObjects = unmappedPageObjects == null ? List.of() : List.copyOf(unmappedPageObjects);
@@ -46,6 +52,8 @@ public record InventorySnapshot(String runId,
         screenshots = screenshots == null ? java.util.Map.of() : java.util.Map.copyOf(screenshots);
         knownPages = knownPages == null ? List.of() : List.copyOf(knownPages);
         duplicates = duplicates == null ? java.util.Map.of() : java.util.Map.copyOf(duplicates);
+        analyticsFiles = analyticsFiles == null ? List.of() : List.copyOf(analyticsFiles);
+        urlPatterns = urlPatterns == null ? List.of() : List.copyOf(urlPatterns);
     }
 
 

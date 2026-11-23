@@ -57,6 +57,16 @@ public class UiCoverageProperties {
 
     private Allure allure = new Allure();
 
+    private Analytics analytics = new Analytics();
+
+    /** Analytics CSV exports to weight coverage by real usage. */
+    public static class Analytics {
+        private List<String> files = List.of();
+
+        public List<String> getFiles()        { return files; }
+        public void   setFiles(List<String> v) { this.files = v; }
+    }
+
     /** Allure integration (ui-coverage-allure). */
     public static class Allure {
         private boolean perTest = true;
@@ -185,6 +195,8 @@ public class UiCoverageProperties {
     public Inspector getInspector()                   { return inspector; }
     public Report getReport()                         { return report; }
     public Allure getAllure()                         { return allure; }
+    public Analytics getAnalytics()                   { return analytics; }
+    public void   setAnalytics(Analytics v)           { this.analytics = v; }
     public void   setAllure(Allure v)                 { this.allure = v; }
     public void   setReport(Report v)                 { this.report = v; }
     public void   setInspector(Inspector v)           { this.inspector = v; }
@@ -229,6 +241,7 @@ public class UiCoverageProperties {
 
         c.allure.perTest = allure.isPerTest();
         c.allure.summary = allure.isSummary();
+        c.analytics.files = new java.util.ArrayList<>(analytics.getFiles());
         return c;
     }
 }
