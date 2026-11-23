@@ -57,6 +57,7 @@ public final class MergeReports {
                 .withUnmappedPageObjects(Snapshots.unmapped(snapshots));
         new JsonReportWriter(outputDir).write(report);
         new HtmlReportWriter(outputDir).write(report);
+        ru.negorkin.uicoverage.core.impact.ElementTestMap.of(report).write(outputDir);
         new CoverageThresholdChecker(first.thresholdPages(), first.thresholdElements(), first.failOnThreshold())
                 .check(report);
         return report;

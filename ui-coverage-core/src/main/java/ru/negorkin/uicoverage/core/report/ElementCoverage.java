@@ -21,6 +21,10 @@ public final class ElementCoverage {
     private final String      state;              // COVERED | UNCOVERED_DECLARED | NEVER_IN_DOM | GHOST | OBSERVED
     private final String      locator;            // PageObject locator as written: ".form >> button"
     private final boolean     collection;
+    private final String      declaredAt;         // "path:line" of the PageObject field
+    private final java.util.Map<String, String> tests; // testId -> INTERACTED | VERIFIED
+    private final String      suggestedCss;       // for GHOST elements
+    private final String      suggestedXpath;
 
     public ElementCoverage(CoverageEntry e) {
         this.selectorCanonical  = e.getKey().getSelector().getCanonical();
@@ -35,6 +39,12 @@ public final class ElementCoverage {
         this.state              = resolveState(e);
         this.locator            = e.getLocator();
         this.collection         = e.isCollection();
+        this.declaredAt         = e.getDeclaredAt();
+        java.util.Map<String, String> t = new java.util.LinkedHashMap<>();
+        e.getTests().forEach((id, level) -> t.put(id, level.name()));
+        this.tests              = java.util.Collections.unmodifiableMap(t);
+        this.suggestedCss       = e.getSuggestedCss();
+        this.suggestedXpath     = e.getSuggestedXpath();
     }
 
     /**
@@ -63,4 +73,8 @@ public final class ElementCoverage {
     public String      getState()              { return state; }
     public String      getLocator()            { return locator; }
     public boolean     isCollection()          { return collection; }
+    public String      getDeclaredAt()         { return declaredAt; }
+    public java.util.Map<String, String> getTests() { return tests; }
+    public String      getSuggestedCss()       { return suggestedCss; }
+    public String      getSuggestedXpath()     { return suggestedXpath; }
 }

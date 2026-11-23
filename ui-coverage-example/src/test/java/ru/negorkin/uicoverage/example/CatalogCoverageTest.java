@@ -85,7 +85,17 @@ public class CatalogCoverageTest {
         List<CoverageEntry> ghosts = ExampleEnvironment.bean(CoverageInventory.class)
                 .entriesForPage(CATALOG).stream().filter(CoverageEntry::isGhost).toList();
         assertThat(ghosts).as("only the undeclared button is a ghost").singleElement()
-                .satisfies(g -> assertThat(g.getDisplayName()).contains("Неучтённая кнопка"));
+                .satisfies(g -> {
+                    assertThat(g.getDisplayName()).contains("Неучтённая кнопка");
+                    // ready-to-paste selectors for the PageObject
+                    assertThat(g.getSuggestedCss()).isEqualTo("button.ghost-btn");
+                    assertThat(g.getSuggestedXpath()).isEqualTo("//button[normalize-space()='Неучтённая кнопка']");
+                });
+
+        // element ↔ test relation and where the field is declared
+        CoverageEntry search = byName.get("Search button");
+        assertThat(search.getTests()).containsOnlyKeys(getClass().getName() + "#everySelectorStyleIsMatched");
+        assertThat(search.getDeclaredAt()).matches("src/test/java/ru/negorkin/uicoverage/example/pages/CatalogPage\\.java:\\d+");
     }
 
     private static void assertInteraction(Map<String, CoverageEntry> byName, String name, InteractionType expected) {

@@ -17,8 +17,14 @@ public final class PageCoverage {
     private final int    ghostCount;
     private final int    neverInDomCount;
     private final List<ElementCoverage> elements;
+    private final List<String> tests;   // tests that opened the page
 
     public PageCoverage(String pageKey, List<CoverageEntry> entries) {
+        this(pageKey, entries, List.of());
+    }
+
+    public PageCoverage(String pageKey, List<CoverageEntry> entries, List<String> tests) {
+        this.tests = List.copyOf(tests);
         this.pageKey = pageKey;
 
         int interacted = 0, verified = 0, poUntouched = 0, ghost = 0, neverDom = 0;
@@ -50,6 +56,7 @@ public final class PageCoverage {
     public int     getGhostCount()              { return ghostCount; }
     public int     getNeverInDomCount()         { return neverInDomCount; }
     public List<ElementCoverage> getElements()  { return elements; }
+    public List<String> getTests()              { return tests; }
 
     public double interactionPercent() {
         return totalElements == 0 ? 0.0 : (interactedCount * 100.0) / totalElements;

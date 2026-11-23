@@ -230,6 +230,27 @@ public class CoverageWebDriverListener implements WebDriverListener {
             r = domScanner.resolve(driver, urlNormalizer.normalizeLiveUrl(r.url()), element);
         }
         for (ElementKey key : r.keys()) inventory.markTouched(key, type);
+        if (!r.declared()) suggestSelectors(driver, element, r.keys());
+    }
+
+    /**
+     * An undeclared (GHOST) element gets verified CSS/XPath once, so the report can say what to add
+     * to the PageObject. One extra round-trip per new ghost, not per touch.
+     */
+    private void suggestSelectors(WebDriver driver, WebElement element, java.util.List<ElementKey> keys) {
+        for (ElementKey key : keys) {
+            var entry = inventory.get(key);
+            if (entry.isEmpty() || entry.get().hasSuggestion()) continue;
+            try {
+                var s = domScanner.engine().suggest(driver, element);
+                if (s != null) {
+                    entry.get().setSuggestion(s.css() == null ? null : s.css().value(),
+                            s.xpath() == null ? null : s.xpath().value());
+                }
+            } catch (Exception e) {
+                LOG.debug("[UiCoverage] No selector suggestion for {}: {}", key, e.toString());
+            }
+        }
     }
 
     private void processNavigation(WebDriver driver, String url) {

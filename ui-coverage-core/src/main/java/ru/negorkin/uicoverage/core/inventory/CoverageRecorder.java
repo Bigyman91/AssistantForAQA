@@ -23,6 +23,11 @@ public final class CoverageRecorder {
         return id != null ? id : "unknown";
     }
 
+    /** The running test on this thread, or null outside tests. */
+    public static String currentTestOrNull() {
+        return currentTestId.get();
+    }
+
     public static void clearCurrentTest() {
         currentTestId.remove();
     }

@@ -26,7 +26,8 @@ public class CoverageCalculator {
                 .collect(Collectors.groupingBy(e -> e.getKey().getPageKey()));
 
         List<PageCoverage> pages = byPage.entrySet().stream()
-                .map(en -> new PageCoverage(en.getKey().getTemplate(), en.getValue()))
+                .map(en -> new PageCoverage(en.getKey().getTemplate(), en.getValue(),
+                        inventory.testsOfPage(en.getKey())))
                 .sorted(Comparator.comparing(PageCoverage::getPageKey))
                 .toList();
 
@@ -71,7 +72,36 @@ public class CoverageCalculator {
                 round(weighted(all, InteractionType.INTERACTED)), round(weighted(all, InteractionType.VERIFIED))
         );
 
-        return new CoverageReport(Instant.now(), summary, pages, weak);
+        return new CoverageReport(Instant.now(), summary, pages, weak, tests(inventory, all));
+    }
+
+    /** Element ↔ test relation seen from the tests: pages opened, elements touched. */
+    private static List<TestCoverage> tests(CoverageInventory inventory, List<CoverageEntry> all) {
+        Map<String, List<TestCoverage.Touch>> touches = new TreeMap<>();
+        for (CoverageEntry e : all) {
+            e.getTests().forEach((test, level) -> touches.computeIfAbsent(test, t -> new ArrayList<>())
+                    .add(new TestCoverage.Touch(e.getKey().getPageKey().getTemplate(), e.getDisplayName(),
+                            e.getDeclaredIn(), level.name(), e.isGhost())));
+        }
+        Map<String, Set<String>> pagesByTest = new TreeMap<>();
+        for (PageKey page : inventory.visitedPages()) {
+            for (String test : inventory.testsOfPage(page)) {
+                pagesByTest.computeIfAbsent(test, t -> new TreeSet<>()).add(page.getTemplate());
+            }
+        }
+        Set<String> ids = new TreeSet<>(touches.keySet());
+        ids.addAll(pagesByTest.keySet());
+        List<TestCoverage> out = new ArrayList<>();
+        for (String id : ids) {
+            List<TestCoverage.Touch> t = new ArrayList<>(touches.getOrDefault(id, List.of()));
+            t.sort(Comparator.comparing(TestCoverage.Touch::page).thenComparing(x -> String.valueOf(x.element())));
+            out.add(new TestCoverage(id, new ArrayList<>(pagesByTest.getOrDefault(id, Set.of())),
+                    (int) t.stream().filter(x -> !x.ghost()).count(),
+                    (int) t.stream().filter(x -> x.level().equals(InteractionType.VERIFIED.name())).count(),
+                    (int) t.stream().filter(TestCoverage.Touch::ghost).count(),
+                    t));
+        }
+        return out;
     }
 
     /** Share of all elements touched at least at {@code level}, across pages. */

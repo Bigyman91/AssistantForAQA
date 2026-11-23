@@ -24,6 +24,13 @@ public final class CoverageEntry {
     private volatile String  declaredIn;  // "ru.example.OrderPage#submitButton"
     private volatile String  locator;     // readable PageObject locator: ".form >> button"
     private volatile boolean collection;  // declared as ElementsCollection ($$)
+    private volatile String  declaredAt;  // "src/test/java/.../OrderPage.java:42"
+    /** Tests that touched this element → deepest level per test. */
+    private final java.util.concurrent.ConcurrentHashMap<String, InteractionType> tests =
+            new java.util.concurrent.ConcurrentHashMap<>();
+    /** Ready-to-use selectors for an undeclared (GHOST) element, from the selector engine. */
+    private volatile String  suggestedCss;
+    private volatile String  suggestedXpath;
 
     public CoverageEntry(ElementKey key, String displayName) {
         this.key         = key;
@@ -49,6 +56,18 @@ public final class CoverageEntry {
         if (maxInteraction == null || type.ordinal() > maxInteraction.ordinal()) {
             maxInteraction = type;
         }
+    }
+
+    /** Touch attributed to a test (null testId = outside any test). */
+    public synchronized void markTouched(InteractionType type, String testId) {
+        markTouched(type);
+        recordTest(testId, type);
+    }
+
+    /** Remember that {@code testId} reached {@code type} on this element (deepest level wins). */
+    public void recordTest(String testId, InteractionType type) {
+        if (testId == null || testId.isBlank() || type == null) return;
+        tests.merge(testId, type, (a, b) -> b.ordinal() > a.ordinal() ? b : a);
     }
 
     /**
@@ -90,6 +109,14 @@ public final class CoverageEntry {
 
     public void setSelectorResolution(String r) { this.selectorResolution = r; }
     public void setDeclaredIn(String d)         { this.declaredIn = d; }
+    public String  getDeclaredAt()              { return declaredAt; }
+    public void    setDeclaredAt(String d)      { this.declaredAt = d; }
+    /** testId → deepest interaction, sorted by test id. */
+    public java.util.SortedMap<String, InteractionType> getTests() { return new java.util.TreeMap<>(tests); }
+    public String  getSuggestedCss()            { return suggestedCss; }
+    public String  getSuggestedXpath()          { return suggestedXpath; }
+    public boolean hasSuggestion()              { return suggestedCss != null || suggestedXpath != null; }
+    public void    setSuggestion(String css, String xpath) { this.suggestedCss = css; this.suggestedXpath = xpath; }
     public String  getLocator()                 { return locator; }
     public void    setLocator(String l)         { this.locator = l; }
     public boolean isCollection()               { return collection; }

@@ -16,6 +16,8 @@ public class CoverageInventory {
 
     private final ConcurrentHashMap<ElementKey, CoverageEntry> entries = new ConcurrentHashMap<>();
     private final Set<PageKey> visitedPages = ConcurrentHashMap.newKeySet();
+    /** Page → tests that opened it. */
+    private final ConcurrentHashMap<PageKey, Set<String>> pageTests = new ConcurrentHashMap<>();
 
     // ── page visits ───────────────────────────────────────────────────────────
 
@@ -23,6 +25,20 @@ public class CoverageInventory {
     public void markPageVisited(PageKey page) {
         if (page == null) return;
         visitedPages.add(page);
+        String test = CoverageRecorder.currentTestOrNull();
+        if (test != null) markPageVisitedBy(page, test);
+    }
+
+    /** Record that {@code testId} opened {@code page} (also used when merging snapshots). */
+    public void markPageVisitedBy(PageKey page, String testId) {
+        visitedPages.add(page);
+        pageTests.computeIfAbsent(page, p -> ConcurrentHashMap.newKeySet()).add(testId);
+    }
+
+    /** Tests that opened {@code page}, sorted. */
+    public List<String> testsOfPage(PageKey page) {
+        Set<String> t = pageTests.get(page);
+        return t == null ? List.of() : t.stream().sorted().toList();
     }
 
     /** Pages that were actually opened during the run. */
@@ -50,6 +66,9 @@ public class CoverageInventory {
             if ("dynamic".equals(element.getSelectorResolution())) {
                 entry.setSelectorResolution("dynamic");
             }
+            if (element.getDeclaredAt() != null) {
+                entry.setDeclaredAt(element.getDeclaredAt());
+            }
             if (element.getLocator() != null) {
                 entry.setLocator(element.getLocator().display());
                 entry.setCollection(element.getLocator().isCollection());
@@ -68,7 +87,7 @@ public class CoverageInventory {
                     ? existing
                     : new CoverageEntry(k, k.getSelector().getValue());
             entry.addOrigin(Origin.INTERACTION);
-            entry.markTouched(type);
+            entry.markTouched(type, CoverageRecorder.currentTestOrNull());
             return entry;
         });
     }
@@ -107,5 +126,6 @@ public class CoverageInventory {
     public void clear() {
         entries.clear();
         visitedPages.clear();
+        pageTests.clear();
     }
 }

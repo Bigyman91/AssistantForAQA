@@ -45,9 +45,14 @@ public final class Snapshots {
                                        List<String> unmappedPageObjects) {
         List<InventorySnapshot.Entry> entries = inventory.allEntries().stream().map(Snapshots::entry).toList();
         List<String> visited = inventory.visitedPages().stream().map(PageKey::getTemplate).sorted().toList();
+        Map<String, List<String>> pageTests = new TreeMap<>();
+        for (PageKey p : inventory.visitedPages()) {
+            List<String> t = inventory.testsOfPage(p);
+            if (!t.isEmpty()) pageTests.put(p.getTemplate(), t);
+        }
         return new InventorySnapshot(runId == null ? "" : runId, ProcessHandle.current().pid(), Instant.now().toString(),
                 knownPagesTotal, thresholdPages, thresholdElements, failOnThreshold, visited, entries,
-                unmappedPageObjects);
+                unmappedPageObjects, pageTests);
     }
 
     private static InventorySnapshot.Entry entry(CoverageEntry e) {
@@ -59,7 +64,10 @@ public final class Snapshots {
                 e.getInteractionCount(),
                 e.getMaxInteraction() == null ? null : e.getMaxInteraction().name(),
                 e.getLastTouched() == null ? null : e.getLastTouched().toString(),
-                e.getDeclaredIn(), e.getSelectorResolution(), e.getLocator(), e.isCollection());
+                e.getDeclaredIn(), e.getSelectorResolution(), e.getLocator(), e.isCollection(),
+                e.getDeclaredAt(),
+                e.getTests().entrySet().stream().collect(Collectors.toMap(Map.Entry::getKey, x -> x.getValue().name())),
+                e.getSuggestedCss(), e.getSuggestedXpath());
     }
 
     // ── files ────────────────────────────────────────────────────────────────
@@ -118,6 +126,7 @@ public final class Snapshots {
         CoverageInventory inventory = new CoverageInventory();
         for (InventorySnapshot s : snapshots) {
             s.visitedPages().forEach(p -> inventory.markPageVisited(new PageKey(p)));
+            s.pageTests().forEach((p, tests) -> tests.forEach(t -> inventory.markPageVisitedBy(new PageKey(p), t)));
             for (InventorySnapshot.Entry e : s.entries()) restore(inventory, e);
         }
         return inventory;
@@ -136,6 +145,11 @@ public final class Snapshots {
                     .build(), o);
         }
         CoverageEntry entry = inventory.entry(new ElementKey(page, selector), e.displayName());
+        if (e.declaredAt() != null) entry.setDeclaredAt(e.declaredAt());
+        if (e.suggestedCss() != null || e.suggestedXpath() != null) {
+            entry.setSuggestion(e.suggestedCss(), e.suggestedXpath());
+        }
+        e.tests().forEach((test, level) -> entry.recordTest(test, InteractionType.valueOf(level)));
         if (e.locator() != null) {
             entry.setLocator(e.locator());
             entry.setCollection(e.collection());

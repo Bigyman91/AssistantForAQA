@@ -199,13 +199,21 @@ public final class UiCoverage {
      * lock — the fork that finishes last writes the complete report. Thresholds are then only logged:
      * an early fork sees partial data; enforce them with {@code MergeReports} after all forks.</p>
      *
+     * @return the report, or null if it could not be built (the error is logged, the run is not affected)
      * @throws CoverageThresholdException when thresholds are violated and {@code fail-on-threshold} is set
      *                                    (not in forked mode)
      */
     public synchronized CoverageReport finish() {
         boolean forked = !config.runId.isBlank();
-        CoverageReport report = forked ? mergedReport()
-                : writeReport(calculator.calculate(inventory).withUnmappedPageObjects(unmappedPageObjects()));
+        CoverageReport report;
+        try {
+            report = forked ? mergedReport()
+                    : writeReport(calculator.calculate(inventory).withUnmappedPageObjects(unmappedPageObjects()));
+        } catch (RuntimeException e) {
+            // a bug in coverage must never break the test run — only thresholds may fail the build
+            LOG.error("[UiCoverage] Coverage report could not be built", e);
+            return null;
+        }
 
         for (RunFinishedListener l : runListeners) {
             try {
@@ -247,6 +255,7 @@ public final class UiCoverage {
         try {
             LOG.info("[UiCoverage] JSON report: {}", jsonWriter.write(report).toAbsolutePath());
             LOG.info("[UiCoverage] HTML report: {}", htmlWriter.write(report).toAbsolutePath());
+            ru.negorkin.uicoverage.core.impact.ElementTestMap.of(report).write(Path.of(config.outputDir));
             CoverageReport.Summary s = report.getSummary();
             LOG.info(String.format(
                     "[UiCoverage] Pages: %.1f%% | Interaction: %.1f%% | Verification: %.1f%% | Untouched PO: %d | Ghosts: %d",

@@ -17,15 +17,25 @@ public final class CoverageReport {
     private final List<ElementCoverage> weakElements;
     /** PageObject classes with Selenide fields but no @Page / @Fragment / pages: mapping. */
     private final List<String>   unmappedPageObjects;
+    /** Per test: pages opened and elements touched. */
+    private final List<TestCoverage> tests;
 
     public CoverageReport(Instant generatedAt, Summary summary,
                           List<PageCoverage> pages,
                           List<ElementCoverage> weakElements) {
+        this(generatedAt, summary, pages, weakElements, List.of());
+    }
+
+    public CoverageReport(Instant generatedAt, Summary summary,
+                          List<PageCoverage> pages,
+                          List<ElementCoverage> weakElements,
+                          List<TestCoverage> tests) {
         this.generatedAt  = generatedAt;
         this.summary      = summary;
         this.pages        = List.copyOf(pages);
         this.weakElements = List.copyOf(weakElements);
         this.unmappedPageObjects = List.of();
+        this.tests        = List.copyOf(tests);
     }
 
     private CoverageReport(CoverageReport base, List<String> unmapped) {
@@ -34,6 +44,7 @@ public final class CoverageReport {
         this.pages        = base.pages;
         this.weakElements = base.weakElements;
         this.unmappedPageObjects = List.copyOf(unmapped);
+        this.tests        = base.tests;
     }
 
     /** Same report listing PageObject classes that could not be mapped to a page. */
@@ -46,6 +57,7 @@ public final class CoverageReport {
     public List<PageCoverage> getPages()       { return pages; }
     public List<ElementCoverage> getWeakElements() { return weakElements; }
     public List<String>      getUnmappedPageObjects() { return unmappedPageObjects; }
+    public List<TestCoverage> getTests()       { return tests; }
 
     // ── Summary ───────────────────────────────────────────────────────────────
 

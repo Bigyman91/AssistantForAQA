@@ -3,6 +3,7 @@ package ru.negorkin.uicoverage.example.plain;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.testng.annotations.Test;
+import ru.negorkin.uicoverage.core.impact.ElementTestMap;
 import ru.negorkin.uicoverage.core.merge.InventorySnapshot;
 import ru.negorkin.uicoverage.core.merge.MergeReports;
 import ru.negorkin.uicoverage.core.merge.Snapshots;
@@ -38,5 +39,18 @@ public class MergedReportCheck {
         report.get("pages").forEach(p -> pages.add(p.get("pageKey").asText()));
         assertThat(pages).contains("/catalog.html", "/demo.html");
         assertThat(report.get("summary").get("visitedPages").asInt()).isEqualTo(2);
+
+        // tests from both forks, and which of them a PageObject change affects
+        List<String> tests = new ArrayList<>();
+        report.get("tests").forEach(t -> tests.add(t.get("testId").asText()));
+        assertThat(tests).containsExactly(
+                PlainCatalogTest.class.getName() + "#coverageWorksWithoutSpring",
+                PlainDemoTest.class.getName() + "#fillsTheOrderForm");
+
+        ElementTestMap map = ElementTestMap.read(OUT.resolve(ElementTestMap.FILE));
+        assertThat(map.impacted(List.of("ui-coverage-example-plain/src/test/java/ru/negorkin/uicoverage/example/plain/pages/DemoPage.java")))
+                .containsExactly(PlainDemoTest.class.getName() + "#fillsTheOrderForm");
+        assertThat(map.impacted(List.of("CatalogPage.java")))
+                .containsExactly(PlainCatalogTest.class.getName() + "#coverageWorksWithoutSpring");
     }
 }

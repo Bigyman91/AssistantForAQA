@@ -16,6 +16,7 @@ import java.util.Set;
  * @param visitedPages      page templates opened during the run
  * @param entries           inventory entries
  * @param unmappedPageObjects PageObject classes that could not be mapped to a page
+ * @param pageTests         page template → tests that opened it
  */
 public record InventorySnapshot(String runId,
                                 long pid,
@@ -26,10 +27,12 @@ public record InventorySnapshot(String runId,
                                 boolean failOnThreshold,
                                 List<String> visitedPages,
                                 List<Entry> entries,
-                                List<String> unmappedPageObjects) {
+                                List<String> unmappedPageObjects,
+                                java.util.Map<String, List<String>> pageTests) {
 
     public InventorySnapshot {
         unmappedPageObjects = unmappedPageObjects == null ? List.of() : List.copyOf(unmappedPageObjects);
+        pageTests = pageTests == null ? java.util.Map.of() : java.util.Map.copyOf(pageTests);
     }
 
 
@@ -46,5 +49,13 @@ public record InventorySnapshot(String runId,
                         String declaredIn,
                         String selectorResolution,
                         String locator,
-                        boolean collection) {}
+                        boolean collection,
+                        String declaredAt,
+                        java.util.Map<String, String> tests,
+                        String suggestedCss,
+                        String suggestedXpath) {
+        public Entry {
+            tests = tests == null ? java.util.Map.of() : java.util.Map.copyOf(tests);
+        }
+    }
 }

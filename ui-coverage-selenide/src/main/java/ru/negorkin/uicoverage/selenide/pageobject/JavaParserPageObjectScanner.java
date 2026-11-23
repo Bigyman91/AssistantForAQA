@@ -187,7 +187,7 @@ public class JavaParserPageObjectScanner {
             return 0;
         }
 
-        return processClassWithKey(cls, cu, pageKey, depth);
+        return processClassWithKey(cls, cu, sourceFile, pageKey, depth);
     }
 
     /**
@@ -196,6 +196,7 @@ public class JavaParserPageObjectScanner {
      */
     private int processClassWithKey(ClassOrInterfaceDeclaration cls,
                                     CompilationUnit cu,
+                                    Path sourceFile,
                                     PageKey pageKey,
                                     int depth) {
         if (depth > maxInheritanceDepth) return 0;
@@ -204,7 +205,7 @@ public class JavaParserPageObjectScanner {
 
         // process fields declared in this class
         for (FieldDeclaration field : cls.getFields()) {
-            count += processField(field, pageKey, cls.getNameAsString(), cu);
+            count += processField(field, pageKey, cls.getNameAsString(), sourceFile);
         }
 
         // follow superclass if present and followInheritance is on
@@ -226,7 +227,7 @@ public class JavaParserPageObjectScanner {
                             : superCu.findAll(ClassOrInterfaceDeclaration.class)) {
                         if (superCls.getNameAsString().equals(superName)) {
                             // pass inherited pageKey — superclass may not have @Page
-                            count += processClassWithKey(superCls, superCu, pageKey, depth + 1);
+                            count += processClassWithKey(superCls, superCu, superFile, pageKey, depth + 1);
                             break;
                         }
                     }
@@ -241,7 +242,7 @@ public class JavaParserPageObjectScanner {
     private int processField(FieldDeclaration field,
                               PageKey pageKey,
                               String className,
-                              CompilationUnit cu) {
+                              Path sourceFile) {
         // check @UiElement(ignore=true)
         if (hasIgnore(field)) return 0;
 
@@ -257,13 +258,20 @@ public class JavaParserPageObjectScanner {
                     .flatMap(SelenideLocatorParser::parse)
                     .or(() -> SelenideLocatorParser.fromFindBy(findByAttributes(field), collection))
                     .orElse(null);
-            count += register(pageKey, className, fieldName, resolveDisplayName(field, fieldName), locator);
+            String at = sourceFile == null ? null
+                    : displayPath(sourceFile) + ":" + var.getBegin().map(p -> p.line).orElse(0);
+            count += register(pageKey, className, fieldName, resolveDisplayName(field, fieldName), locator, at);
         }
         return count;
     }
 
     /** Add one field to the inventory and the registry. */
     private int register(PageKey pageKey, String className, String fieldName, String displayName, PoLocator locator) {
+        return register(pageKey, className, fieldName, displayName, locator, null);
+    }
+
+    private int register(PageKey pageKey, String className, String fieldName, String displayName,
+                         PoLocator locator, String declaredAt) {
         String declaredIn = className + "#" + fieldName;
         Selector   selector = locator != null ? locator.toSelector() : Selector.ofFieldName(fieldName);
         ElementKey key      = new ElementKey(pageKey, selector);
@@ -272,6 +280,7 @@ public class JavaParserPageObjectScanner {
                 .declaredIn(declaredIn)
                 .selectorResolution(locator != null ? "static" : "dynamic")
                 .locator(locator)
+                .declaredAt(declaredAt)
                 .build(), Origin.PAGE_OBJECT);
         registry.register(new PageObjectElement(key, locator, declaredIn, displayName));
         if (locator == null) {
@@ -364,6 +373,14 @@ public class JavaParserPageObjectScanner {
             }
         }
         return null;
+    }
+
+    /** Path relative to the working directory when possible (stable across machines). */
+    private static String displayPath(Path file) {
+        Path abs = file.toAbsolutePath().normalize();
+        Path cwd = Path.of("").toAbsolutePath();
+        Path shown = abs.startsWith(cwd) ? cwd.relativize(abs) : abs;
+        return shown.toString().replace('\\', '/');
     }
 
     private static boolean hasSelenideFields(ClassOrInterfaceDeclaration cls) {

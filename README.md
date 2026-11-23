@@ -242,8 +242,27 @@ public class OrdersPage {
 
 - **`report.json`** — машиночитаемый отчёт для CI и diff между прогонами.
 - **`report.html`** — сводка с таблицей страниц, цветовой индикацией и списком непокрытых элементов.
+- **`element-test-map.json`** — какие тесты трогают какие поля PageObject (с `файл:строка` поля).
 
 Страница в отчёте подсвечивается зелёным при покрытии ≥ 80%, жёлтым при ≥ 50%, красным — ниже.
+
+### Связь элементов с тестами
+
+У каждого элемента в `report.json` есть `tests` (тест → `INTERACTED` / `VERIFIED`) и `declaredAt`
+(`src/test/java/.../OrderPage.java:42`); у призраков — готовые `suggestedCss` / `suggestedXpath` для
+PageObject. Раздел `tests` — обратный взгляд: какие страницы открыл и какие элементы тронул каждый тест.
+
+**Какие тесты затронуло изменение PageObject** (по карте из последнего полного прогона):
+
+```
+java -cp <classpath> ru.negorkin.uicoverage.core.impact.ImpactedTests --format surefire \
+     target/ui-coverage $(git diff --name-only origin/main)
+# → CatalogTest#search+filter,OrderTest#submit
+mvn test -Dtest="CatalogTest#search+filter,OrderTest#submit"
+```
+
+Без `--format` — по одному id теста на строку. Поля базовых классов привязаны к своему классу:
+изменение `BasePage.java` затрагивает тесты, трогавшие поля `BasePage`.
 
 ### Параллельный запуск в нескольких JVM (surefire `forkCount`)
 
