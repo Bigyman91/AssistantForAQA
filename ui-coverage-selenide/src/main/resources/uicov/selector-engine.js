@@ -511,6 +511,7 @@
             id: el.id || "",
             name: attr(el, "name"),
             ariaLabel: attr(el, "aria-label"),
+            placeholder: attr(el, "placeholder"),
             type: attr(el, "type"),
             text: text,
             cssPath: cssPath(el)
@@ -748,7 +749,12 @@
         var modals = document.querySelectorAll(MODAL_SELECTOR);
         for (var k = 0; k < modals.length; k++) containers.push(describeContainer(modals[k]));
 
-        return { elements: elements, containers: containers, locators: matched.results, url: docUrl() };
+        // nodes pointed to by more than one locator — duplicate PageObject fields
+        var shared = [];
+        matched.byNode.forEach(function (ids) { if (ids.length > 1) shared.push(ids.slice()); });
+
+        return { elements: elements, containers: containers, locators: matched.results, url: docUrl(),
+                 shared: shared };
     }
 
     // ── documents and frames ─────────────────────────────────────────────────

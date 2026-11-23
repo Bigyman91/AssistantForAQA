@@ -19,6 +19,8 @@ public final class CoverageReport {
     private final List<String>   unmappedPageObjects;
     /** Per test: pages opened and elements touched. */
     private final List<TestCoverage> tests;
+    /** PageObject quality hints. */
+    private final List<QualityHint> quality;
 
     public CoverageReport(Instant generatedAt, Summary summary,
                           List<PageCoverage> pages,
@@ -30,6 +32,15 @@ public final class CoverageReport {
                           List<PageCoverage> pages,
                           List<ElementCoverage> weakElements,
                           List<TestCoverage> tests) {
+        this(generatedAt, summary, pages, weakElements, tests, List.of());
+    }
+
+    public CoverageReport(Instant generatedAt, Summary summary,
+                          List<PageCoverage> pages,
+                          List<ElementCoverage> weakElements,
+                          List<TestCoverage> tests,
+                          List<QualityHint> quality) {
+        this.quality      = List.copyOf(quality);
         this.generatedAt  = generatedAt;
         this.summary      = summary;
         this.pages        = List.copyOf(pages);
@@ -45,6 +56,7 @@ public final class CoverageReport {
         this.weakElements = base.weakElements;
         this.unmappedPageObjects = List.copyOf(unmapped);
         this.tests        = base.tests;
+        this.quality      = base.quality;
     }
 
     /** Same report listing PageObject classes that could not be mapped to a page. */
@@ -58,6 +70,7 @@ public final class CoverageReport {
     public List<ElementCoverage> getWeakElements() { return weakElements; }
     public List<String>      getUnmappedPageObjects() { return unmappedPageObjects; }
     public List<TestCoverage> getTests()       { return tests; }
+    public List<QualityHint> getQuality()      { return quality; }
 
     // ── Summary ───────────────────────────────────────────────────────────────
 

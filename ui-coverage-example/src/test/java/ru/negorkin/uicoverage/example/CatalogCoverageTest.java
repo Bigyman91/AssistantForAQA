@@ -103,6 +103,16 @@ public class CatalogCoverageTest {
         assertThat(byName.get("Buy buttons").getTouchedItems()).isEqualTo(1);
         assertThat(byName.get("Products").getTouchedItems()).isZero();
 
+        // PageObject quality hints for this page
+        var hints = ru.negorkin.uicoverage.core.report.QualityAnalyzer.analyze(inventory, inventory.allEntries()).stream()
+                .filter(h -> h.page().equals("/catalog.html")).toList();
+        assertThat(hints).filteredOn(h -> h.kind() == ru.negorkin.uicoverage.core.report.QualityHint.Kind.FRAGILE_LOCATOR)
+                .extracting(h -> h.element()).containsExactly("Second buy button");      // $$(...).get(1)
+        assertThat(hints).filteredOn(h -> h.kind() == ru.negorkin.uicoverage.core.report.QualityHint.Kind.DEAD_FIELD)
+                .extracting(h -> h.element()).containsExactly("Promo close");
+        assertThat(hints).filteredOn(h -> h.kind() == ru.negorkin.uicoverage.core.report.QualityHint.Kind.GHOST_CANDIDATE)
+                .singleElement().satisfies(h -> assertThat(h.locator()).isEqualTo("button.ghost-btn"));
+
         // element ↔ test relation and where the field is declared
         CoverageEntry search = byName.get("Search button");
         assertThat(search.getTests()).containsOnlyKeys(getClass().getName() + "#everySelectorStyleIsMatched");

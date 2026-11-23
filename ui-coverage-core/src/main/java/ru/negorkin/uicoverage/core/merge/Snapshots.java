@@ -63,7 +63,9 @@ public final class Snapshots {
                 unmappedPageObjects, pageTests,
                 inventory.screenshots().entrySet().stream()
                         .collect(Collectors.toMap(x -> x.getKey().getTemplate(), Map.Entry::getValue)),
-                noRegression, baselineReport, knownPages);
+                noRegression, baselineReport, knownPages,
+                inventory.duplicates().entrySet().stream().collect(Collectors.toMap(
+                        x -> x.getKey().getTemplate(), x -> List.copyOf(x.getValue()))));
     }
 
     private static InventorySnapshot.Entry entry(CoverageEntry e) {
@@ -142,6 +144,7 @@ public final class Snapshots {
             s.visitedPages().forEach(p -> inventory.markPageVisited(new PageKey(p)));
             s.pageTests().forEach((p, tests) -> tests.forEach(t -> inventory.markPageVisitedBy(new PageKey(p), t)));
             s.screenshots().forEach((p, shot) -> inventory.setScreenshot(new PageKey(p), shot));
+            s.duplicates().forEach((p, groups) -> groups.forEach(g -> inventory.recordDuplicate(new PageKey(p), g)));
             for (InventorySnapshot.Entry e : s.entries()) restore(inventory, e);
         }
         return inventory;

@@ -69,6 +69,7 @@
   <div class="tabs">
     <button id="tabPages" class="on">Страницы</button>
     <button id="tabTests">Тесты</button>
+    <button id="tabQuality">Качество PO</button>
   </div>
   <div id="viewPages" class="layout">
     <div class="side" id="pageList"></div>
@@ -78,6 +79,7 @@
     </div>
   </div>
   <div id="viewTests" style="display:none"><div class="panel" id="testPanel"></div></div>
+  <div id="viewQuality" style="display:none"><div class="panel" id="qualityPanel"></div></div>
 </main>
 <div id="tip"></div>
 
@@ -262,15 +264,38 @@ function renderTests() {
     : '<div class="noshot">Касания не привязаны к тестам (тесты запускались без интеграции TestNG / JUnit 5).</div>';
 }
 
-// ── tabs & start ───────────────────────────────────────────────────────────
-document.getElementById('tabPages').onclick = () => switchTab(true);
-document.getElementById('tabTests').onclick = () => switchTab(false);
-function switchTab(pages) {
-  document.getElementById('tabPages').classList.toggle('on', pages);
-  document.getElementById('tabTests').classList.toggle('on', !pages);
-  document.getElementById('viewPages').style.display = pages ? '' : 'none';
-  document.getElementById('viewTests').style.display = pages ? 'none' : '';
+// ── PageObject quality ─────────────────────────────────────────────────────
+const KINDS = {
+  FRAGILE_LOCATOR: 'Хрупкие локаторы',
+  DUPLICATE: 'Дубли (несколько полей → один элемент)',
+  DEAD_FIELD: 'Мёртвые поля (страница открывалась, элемент — нет)',
+  GHOST_CANDIDATE: 'Кандидаты в PageObject (частые призраки)'
+};
+function renderQuality() {
+  const hints = REPORT.quality || [];
+  if (!hints.length) { document.getElementById('qualityPanel').innerHTML = '<div class="noshot">Замечаний нет.</div>'; return; }
+  document.getElementById('qualityPanel').innerHTML = Object.keys(KINDS).map(k => {
+    const list = hints.filter(h => h.kind === k);
+    if (!list.length) return '';
+    return '<h3>' + KINDS[k] + ' <span class="muted">' + list.length + '</span></h3><table><thead><tr><th>Страница</th><th>Элемент</th>'
+      + '<th>' + (k === 'GHOST_CANDIDATE' ? 'Предложенный селектор' : 'Локатор') + '</th><th>Где</th><th>Почему</th></tr></thead><tbody>'
+      + list.map(h => '<tr><td><code>' + esc(h.page) + '</code></td><td>' + esc(h.element) + '</td>'
+        + '<td>' + (h.locator ? '<code>' + esc(h.locator) + '</code>' : '—') + '</td>'
+        + '<td>' + (h.declaredAt ? '<code>' + esc(h.declaredAt) + '</code>' : h.fields.map(f => '<code>' + esc(f) + '</code>').join('<br>') || '—') + '</td>'
+        + '<td>' + esc(h.message) + '</td></tr>').join('') + '</tbody></table>';
+  }).join('');
 }
+
+// ── tabs & start ───────────────────────────────────────────────────────────
+const TABS = { tabPages: 'viewPages', tabTests: 'viewTests', tabQuality: 'viewQuality' };
+Object.keys(TABS).forEach(id => document.getElementById(id).onclick = () => switchTab(id));
+function switchTab(active) {
+  Object.entries(TABS).forEach(([tab, view]) => {
+    document.getElementById(tab).classList.toggle('on', tab === active);
+    document.getElementById(view).style.display = tab === active ? '' : 'none';
+  });
+}
+document.getElementById('tabQuality').textContent += (REPORT.quality && REPORT.quality.length ? ' (' + REPORT.quality.length + ')' : '');
 
 renderHeader();
 const linked = location.hash.startsWith('#page=') ? decodeURIComponent(location.hash.slice(6)) : null;
@@ -278,6 +303,9 @@ currentPage = REPORT.pages.find(p => p.pageKey === linked)
     || REPORT.pages.slice().sort((a, b) => pagePct(a) - pagePct(b))[0] || null;   // else the weakest page
 renderPages();
 renderTests();
+renderQuality();
+if (location.hash === "#quality") switchTab("tabQuality");   // link to the quality tab
+if (location.hash === "#tests") switchTab("tabTests");
 </script>
 </body>
 </html>

@@ -87,6 +87,24 @@ public class DomInventoryScannerTest {
         assertThat(tracking.rescanIfChanged(driver(), PAGE)).as("changes consumed").isEmpty();
     }
 
+    @Test
+    public void duplicateFieldsAreDetectedButCollectionsAreNot() {
+        CoverageInventory inventory = new CoverageInventory();
+        PageObjectRegistry reg = new PageObjectRegistry();
+        PoLocator byId = PoLocator.of(PoLocator.Step.css("#email", true));
+        PoLocator byType = PoLocator.of(PoLocator.Step.css("input[type=email]", true));
+        PoLocator allInputs = PoLocator.of(PoLocator.Step.css("input", false));
+        reg.register(new PageObjectElement(new ElementKey(PAGE, byId.toSelector()), byId, "Fixture#email", "Email"));
+        reg.register(new PageObjectElement(new ElementKey(PAGE, byType.toSelector()), byType, "Fixture#emailByType", "Email 2"));
+        reg.register(new PageObjectElement(new ElementKey(PAGE, allInputs.toSelector()), allInputs, "Fixture#inputs", "Inputs"));
+
+        Selenide.open(fixtureUrl);
+        new DomInventoryScanner(inventory, new ElementKeyResolver(true), null, List.of(), new SelectorEngine(), reg)
+                .scan(driver(), PAGE);
+
+        assertThat(inventory.duplicates().get(PAGE)).containsExactly(List.of("Fixture#email", "Fixture#emailByType"));
+    }
+
     /** Regression: a reload mid-command used to produce a phantom "unknown" touched entry. */
     @Test
     public void staleElementAfterReloadResolvesToNothing() {

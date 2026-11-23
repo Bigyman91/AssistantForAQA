@@ -89,7 +89,8 @@ public class CoverageCalculator {
                 all.stream().mapToInt(e -> e.getExpectedStates().size() - e.getMissingStates().size()).sum()
         );
 
-        return new CoverageReport(Instant.now(), summary, pages, weak, tests(inventory, all));
+        return new CoverageReport(Instant.now(), summary, pages, weak, tests(inventory, all),
+                QualityAnalyzer.analyze(inventory, all));
     }
 
     /** Element ↔ test relation seen from the tests: pages opened, elements touched. */

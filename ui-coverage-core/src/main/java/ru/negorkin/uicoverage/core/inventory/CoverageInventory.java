@@ -18,6 +18,8 @@ public class CoverageInventory {
     private final Set<PageKey> visitedPages = ConcurrentHashMap.newKeySet();
     /** Page → screenshot taken when the page was first scanned. */
     private final ConcurrentHashMap<PageKey, PageScreenshot> screenshots = new ConcurrentHashMap<>();
+    /** Page → groups of PageObject fields (declaredIn) that locate the same node. */
+    private final ConcurrentHashMap<PageKey, Set<List<String>>> duplicates = new ConcurrentHashMap<>();
     /** Page → tests that opened it. */
     private final ConcurrentHashMap<PageKey, Set<String>> pageTests = new ConcurrentHashMap<>();
 
@@ -41,6 +43,18 @@ public class CoverageInventory {
     public List<String> testsOfPage(PageKey page) {
         Set<String> t = pageTests.get(page);
         return t == null ? List.of() : t.stream().sorted().toList();
+    }
+
+    /** Several PageObject fields ({@code declaredIn}, sorted) locate the same node on {@code page}. */
+    public void recordDuplicate(PageKey page, List<String> fields) {
+        if (page == null || fields == null || fields.size() < 2) return;
+        duplicates.computeIfAbsent(page, p -> ConcurrentHashMap.newKeySet()).add(List.copyOf(fields));
+    }
+
+    public Map<PageKey, Set<List<String>>> duplicates() {
+        Map<PageKey, Set<List<String>>> out = new HashMap<>();
+        duplicates.forEach((p, g) -> out.put(p, Set.copyOf(g)));
+        return out;
     }
 
     public void setScreenshot(PageKey page, PageScreenshot shot) {
@@ -147,5 +161,6 @@ public class CoverageInventory {
         visitedPages.clear();
         pageTests.clear();
         screenshots.clear();
+        duplicates.clear();
     }
 }

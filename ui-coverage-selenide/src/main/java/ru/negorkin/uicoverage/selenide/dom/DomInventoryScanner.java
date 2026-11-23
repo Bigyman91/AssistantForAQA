@@ -117,6 +117,13 @@ public class DomInventoryScanner {
     }
 
     private void merge(PageKey pageKey, Indexed po, ScanResult result) {
+        // duplicates: several single-element PageObject fields locate the same node
+        for (List<String> group : result.shared()) {
+            List<String> fields = group.stream().map(po.byId()::get).filter(Objects::nonNull)
+                    .filter(f -> !f.locator().isCollection() && f.declaredIn() != null)
+                    .map(PageObjectElement::declaredIn).distinct().sorted().toList();
+            if (fields.size() > 1) inventory.recordDuplicate(pageKey, fields);
+        }
         result.locators().forEach((id, match) -> {
             PageObjectElement field = po.byId().get(id);
             if (field == null) return;
@@ -137,9 +144,7 @@ public class DomInventoryScanner {
             if (!info.locatorIds().isEmpty()) continue;   // represented by its PageObject entry
             Map<String, String> attrs = info.attributes();
             ElementKey key = resolver.fromAttributes(pageKey, attrs);
-            String displayName = firstNonBlank(
-                    attrs.get("id"), attrs.get("ariaLabel"), attrs.get("text"),
-                    attrs.get("name"), attrs.get("testid"), attrs.get("tag"));
+            String displayName = displayName(attrs);
             inventory.merge(DiscoveredElement.builder(pageKey, key.getSelector(), Origin.DOM_SCAN)
                     .displayName(displayName != null ? displayName : key.getSelector().getValue())
                     .build(), Origin.DOM_SCAN);
@@ -171,8 +176,9 @@ public class DomInventoryScanner {
      * @param keys see {@link #resolveElements}
      * @param url  {@code location.href}, or null if the element could not be resolved
      */
-    public record Resolved(List<ElementKey> keys, String url, boolean declared, List<String> states) {
-        static final Resolved NONE = new Resolved(List.of(), null, false, List.of());
+    public record Resolved(List<ElementKey> keys, String url, boolean declared, List<String> states,
+                           String displayName) {
+        static final Resolved NONE = new Resolved(List.of(), null, false, List.of(), null);
     }
 
     /** Like {@link #resolveElements}, also returning the current URL (lets callers detect SPA navigation). */
@@ -189,11 +195,12 @@ public class DomInventoryScanner {
                     PageObjectElement field = po.byId().get(id);
                     if (field != null) keys.add(field.key());
                 }
-                return new Resolved(List.copyOf(keys), r.url(), true, r.states());
+                return new Resolved(List.copyOf(keys), r.url(), true, r.states(), null);
             }
             if (r.element() != null) {
-                return new Resolved(List.of(resolver.fromAttributes(pageKey, r.element().attributes())), r.url(), false,
-                        r.states());
+                Map<String, String> a = r.element().attributes();
+                return new Resolved(List.of(resolver.fromAttributes(pageKey, a)), r.url(), false, r.states(),
+                        displayName(a));
             }
             LOG.debug("[UiCoverage] resolveElements: engine returned no description");
         } catch (Exception e) {
@@ -224,6 +231,12 @@ public class DomInventoryScanner {
         if (reportedInvalid.add(field.declaredIn() + "|" + field.locator())) {
             LOG.warn("[UiCoverage] Locator of {} is invalid in the browser: {}", field.declaredIn(), field.locator());
         }
+    }
+
+    /** Human-readable name of an undeclared element. */
+    static String displayName(Map<String, String> a) {
+        return firstNonBlank(a.get("id"), a.get("ariaLabel"), a.get("text"), a.get("placeholder"),
+                a.get("name"), a.get("testid"), a.get("tag"));
     }
 
     private static String firstNonBlank(String... vals) {
