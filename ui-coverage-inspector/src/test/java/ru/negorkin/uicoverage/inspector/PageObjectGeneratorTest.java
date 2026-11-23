@@ -6,6 +6,7 @@ import ru.negorkin.uicoverage.inspector.codegen.PageObjectGenerator;
 import ru.negorkin.uicoverage.inspector.codegen.PageObjectGenerator.GeneratedFile;
 import ru.negorkin.uicoverage.selenide.engine.ContainerInfo;
 import ru.negorkin.uicoverage.selenide.engine.Locator;
+import ru.negorkin.uicoverage.selenide.runtime.UiCoverageConfig.LocatorStyle;
 
 import java.util.HashMap;
 import java.util.List;
@@ -30,10 +31,61 @@ public class PageObjectGeneratorTest {
     }
 
     private static List<GeneratedFile> generate(InspectedElement... elements) {
+        return generate(LocatorStyle.AUTO, elements);
+    }
+
+    private static List<GeneratedFile> generate(LocatorStyle style, InspectedElement... elements) {
         PageInspection page = new PageInspection(new PageKey("/orders/{id}"));
         page.addUrl("https://app/orders/42");
         for (InspectedElement e : elements) page.add(e);
-        return new PageObjectGenerator("my.pages").generate(page);
+        return new PageObjectGenerator("my.pages", style).generate(page);
+    }
+
+    private static InspectedElement[] mixed() {
+        return new InspectedElement[]{
+                el("button", "Сохранить", ok("[data-testid=\"save\"]", "testid"), ok("//button[@data-testid='save']", "testid"), null),
+                el("button", "Отмена", ok("button.secondary", "class"), ok("//button[normalize-space()='Отмена']", "text"), null),
+                el("a", "Справка", fragile("body > div > a", "path"), ok("//a[normalize-space()='Справка']", "text"), null),
+                el("button", "Открыть", fragile("tr:nth-of-type(1) > td > button", "path"), fragile("(//button[normalize-space()='Открыть'])[1]", "text"), null),
+                el("button", "Открыть", fragile("tr:nth-of-type(2) > td > button", "path"), fragile("(//button[normalize-space()='Открыть'])[2]", "text"), null),
+                el("span", "Без css", null, ok("//span[normalize-space()='Без css']", "text"), null)
+        };
+    }
+
+    @Test
+    public void cssStyleUsesOnlyCss() {
+        String src = generate(LocatorStyle.CSS, mixed()).get(0).source();
+        assertThat(src)
+                .contains("sokhranitButton = $(\"[data-testid=\\\"save\\\"]\");")
+                .contains("otmenaButton = $(\"button.secondary\");")
+                .contains("spravkaLink = $(\"body > div > a\");")
+                .contains("// TODO: fragile locator — ask developers for a data-testid (stable XPath: //a[normalize-space()='Справка'])")
+                .contains("public final ElementsCollection otkrytButtons = $$(\"tr > td > button\");")
+                // no CSS locator at all → XPath is the only option
+                .contains("$x(\"//span[normalize-space()='Без css']\")")
+                .doesNotContain("$$x(")
+                .contains("import static com.codeborne.selenide.Selenide.$$;");
+    }
+
+    @Test
+    public void xpathStyleUsesOnlyXpath() {
+        String src = generate(LocatorStyle.XPATH, mixed()).get(0).source();
+        assertThat(src)
+                .contains("sokhranitButton = $x(\"//button[@data-testid='save']\");")
+                .contains("otmenaButton = $x(\"//button[normalize-space()='Отмена']\");")
+                .contains("spravkaLink = $x(\"//a[normalize-space()='Справка']\");")
+                .contains("public final ElementsCollection otkrytButtons = $$x(\"//button[normalize-space()='Открыть']\");")
+                .doesNotContain(" = $(\"")
+                .doesNotContain("$$(")
+                .doesNotContain("import static com.codeborne.selenide.Selenide.$;");
+    }
+
+    @Test
+    public void xpathStyleKeepsShadowCss() {
+        InspectedElement shadow = new InspectedElement(Map.of("tag", "button", "text", "Оценить"), null,
+                ok("button", "tag"), null, List.of("#rating"), true, InspectedElement.SCAN, List.of());
+        assertThat(generate(LocatorStyle.XPATH, shadow).get(0).source())
+                .contains("otsenitButton = $(shadowCss(\"button\", \"#rating\"));");
     }
 
     @Test

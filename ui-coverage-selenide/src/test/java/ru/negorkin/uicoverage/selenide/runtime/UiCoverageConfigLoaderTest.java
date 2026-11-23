@@ -36,6 +36,26 @@ public class UiCoverageConfigLoaderTest {
         assertThat(c.scanOn).isEqualTo(UiCoverageConfig.ScanMode.NAVIGATION);
         assertThat(c.pageObjects.maxInheritanceDepth).isEqualTo(5);
         assertThat(c.inspectorOutputDir()).isEqualTo("target/ui-coverage/inspector");
+        assertThat(c.inspector.locatorStyle).isEqualTo(UiCoverageConfig.LocatorStyle.AUTO);
+    }
+
+    @Test
+    public void locatorStyleIsCaseInsensitive() throws IOException {
+        UiCoverageConfig yaml = UiCoverageConfigLoader.load(classpath(Map.of("ui-coverage.yml", """
+                ui-coverage:
+                  inspector:
+                    locator-style: xpath
+                """)), new Properties());
+        assertThat(yaml.inspector.locatorStyle).isEqualTo(UiCoverageConfig.LocatorStyle.XPATH);
+
+        UiCoverageConfig sys = UiCoverageConfigLoader.load(classpath(Map.of()),
+                props("ui-coverage.inspector.locator-style", "CSS"));
+        assertThat(sys.inspector.locatorStyle).isEqualTo(UiCoverageConfig.LocatorStyle.CSS);
+
+        assertThatThrownBy(() -> UiCoverageConfigLoader.load(classpath(Map.of()),
+                props("ui-coverage.inspector.locator-style", "jquery")))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("locator-style");
     }
 
     @Test
