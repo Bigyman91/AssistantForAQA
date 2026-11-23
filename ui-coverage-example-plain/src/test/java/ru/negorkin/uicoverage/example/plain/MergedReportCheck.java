@@ -40,6 +40,12 @@ public class MergedReportCheck {
         assertThat(pages).contains("/catalog.html", "/demo.html");
         assertThat(report.get("summary").get("visitedPages").asInt()).isEqualTo(2);
 
+        // screenshots of both forks' pages are in the merged, self-contained HTML
+        report.get("pages").forEach(p -> assertThat(p.get("screenshot").isNull())
+                .as("screenshot of %s", p.get("pageKey").asText()).isFalse());
+        String html = java.nio.file.Files.readString(OUT.resolve("report.html"));
+        assertThat(html.split("data:image/jpeg;base64,", -1)).as("2 embedded screenshots").hasSize(3);
+
         // tests from both forks, and which of them a PageObject change affects
         List<String> tests = new ArrayList<>();
         report.get("tests").forEach(t -> tests.add(t.get("testId").asText()));

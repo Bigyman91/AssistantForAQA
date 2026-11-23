@@ -92,6 +92,17 @@ public class CatalogCoverageTest {
                     assertThat(g.getSuggestedXpath()).isEqualTo("//button[normalize-space()='Неучтённая кнопка']");
                 });
 
+        // visual report: page screenshot, element boxes, collection "touched N of M"
+        CoverageInventory inventory = ExampleEnvironment.bean(CoverageInventory.class);
+        var shot = inventory.screenshot(CATALOG).orElseThrow();
+        assertThat(shot.fullPage()).isTrue();
+        assertThat(java.nio.file.Path.of("target/ui-coverage/screenshots", shot.file())).isRegularFile();
+        assertThat(byName.get("Search button").getRect()).isNotNull();
+        assertThat(byName.get("Promo close").getRect()).as("never rendered: no box").isNull();
+        assertThat(byName.get("Buy buttons").getCollectionSize()).isEqualTo(3);
+        assertThat(byName.get("Buy buttons").getTouchedItems()).isEqualTo(1);
+        assertThat(byName.get("Products").getTouchedItems()).isZero();
+
         // element ↔ test relation and where the field is declared
         CoverageEntry search = byName.get("Search button");
         assertThat(search.getTests()).containsOnlyKeys(getClass().getName() + "#everySelectorStyleIsMatched");

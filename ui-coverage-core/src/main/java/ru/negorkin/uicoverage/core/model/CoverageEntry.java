@@ -31,6 +31,13 @@ public final class CoverageEntry {
     /** Ready-to-use selectors for an undeclared (GHOST) element, from the selector engine. */
     private volatile String  suggestedCss;
     private volatile String  suggestedXpath;
+    /** Box on the page screenshot (set when the page is first scanned), or null. */
+    private volatile Rect    rect;
+    /** ElementsCollection: most items the locator ever matched (M). */
+    private volatile int     collectionSize;
+    /** ElementsCollection: distinct items touched (N) — node ids in this JVM + counts from other forks. */
+    private final Set<String> touchedNodes = java.util.concurrent.ConcurrentHashMap.newKeySet();
+    private volatile int     touchedItemsElsewhere;
 
     public CoverageEntry(ElementKey key, String displayName) {
         this.key         = key;
@@ -117,6 +124,18 @@ public final class CoverageEntry {
     public String  getSuggestedXpath()          { return suggestedXpath; }
     public boolean hasSuggestion()              { return suggestedCss != null || suggestedXpath != null; }
     public void    setSuggestion(String css, String xpath) { this.suggestedCss = css; this.suggestedXpath = xpath; }
+    public Rect    getRect()                    { return rect; }
+    public void    setRect(Rect r)              { if (r != null && !r.isEmpty()) this.rect = r; }
+    public int     getCollectionSize()          { return collectionSize; }
+    public synchronized void updateCollectionSize(int size) { if (size > collectionSize) collectionSize = size; }
+    /** A distinct item of a collection was touched (node id, unique per browser session). */
+    public void    recordTouchedNode(String nodeId) { if (nodeId != null && touchedNodes.size() < 10_000) touchedNodes.add(nodeId); }
+    public synchronized void addTouchedItems(int n) { touchedItemsElsewhere += Math.max(n, 0); }
+    /** N of "touched N of M"; capped by M when M is known. */
+    public int     getTouchedItems() {
+        int n = touchedNodes.size() + touchedItemsElsewhere;
+        return collectionSize > 0 ? Math.min(n, collectionSize) : n;
+    }
     public String  getLocator()                 { return locator; }
     public void    setLocator(String l)         { this.locator = l; }
     public boolean isCollection()               { return collection; }

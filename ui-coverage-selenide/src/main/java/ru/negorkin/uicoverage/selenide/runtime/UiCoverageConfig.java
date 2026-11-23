@@ -52,6 +52,18 @@ public class UiCoverageConfig {
     public Map<String, String> pages = new LinkedHashMap<>();
     public Thresholds thresholds = new Thresholds();
     public Inspector inspector = new Inspector();
+    public Report report = new Report();
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public static class Report {
+        /** Page screenshots with element boxes in report.html (one per page template). */
+        public boolean screenshots = true;
+        @JsonProperty("screenshot-max-height")
+        public int screenshotMaxHeight = 8000;
+        /** JPEG quality 1..100. */
+        @JsonProperty("screenshot-quality")
+        public int screenshotQuality = 70;
+    }
 
     @JsonIgnoreProperties(ignoreUnknown = true)
     public static class PageObjects {

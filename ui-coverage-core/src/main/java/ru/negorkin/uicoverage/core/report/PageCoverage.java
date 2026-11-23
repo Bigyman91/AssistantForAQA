@@ -18,6 +18,7 @@ public final class PageCoverage {
     private final int    neverInDomCount;
     private final List<ElementCoverage> elements;
     private final List<String> tests;   // tests that opened the page
+    private ru.negorkin.uicoverage.core.model.PageScreenshot screenshot;
 
     public PageCoverage(String pageKey, List<CoverageEntry> entries) {
         this(pageKey, entries, List.of());
@@ -57,6 +58,8 @@ public final class PageCoverage {
     public int     getNeverInDomCount()         { return neverInDomCount; }
     public List<ElementCoverage> getElements()  { return elements; }
     public List<String> getTests()              { return tests; }
+    public ru.negorkin.uicoverage.core.model.PageScreenshot getScreenshot() { return screenshot; }
+    PageCoverage withScreenshot(ru.negorkin.uicoverage.core.model.PageScreenshot s) { this.screenshot = s; return this; }
 
     public double interactionPercent() {
         return totalElements == 0 ? 0.0 : (interactedCount * 100.0) / totalElements;

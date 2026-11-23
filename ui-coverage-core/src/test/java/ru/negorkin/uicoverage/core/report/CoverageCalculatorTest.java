@@ -154,7 +154,7 @@ public class CoverageCalculatorTest {
         assertThat(report.getUnmappedPageObjects()).containsExactly("ru.example.HelperWidget");
         java.nio.file.Path dir = java.nio.file.Files.createTempDirectory("uicov-html");
         String html = java.nio.file.Files.readString(new HtmlReportWriter(dir).write(report));
-        assertThat(html).contains("Unmapped PageObjects", "ru.example.HelperWidget", "weighted")
+        assertThat(html).contains("unmapped", "ru.example.HelperWidget", "взвешенно")
                         .doesNotContain("threshold 60%");
     }
 }

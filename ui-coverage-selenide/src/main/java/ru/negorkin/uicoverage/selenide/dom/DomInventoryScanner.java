@@ -77,10 +77,16 @@ public class DomInventoryScanner {
      * Called from {@link ru.negorkin.uicoverage.selenide.listener.CoverageWebDriverListener} after navigation.
      */
     public void scan(WebDriver driver, PageKey pageKey) {
+        scan(driver, pageKey, false);
+    }
+
+    /** @param withRects also record element boxes (for the page screenshot of the visual report) */
+    public void scan(WebDriver driver, PageKey pageKey, boolean withRects) {
         if (!(driver instanceof JavascriptExecutor)) return;
         try {
             Indexed po = index(pageKey);
-            merge(pageKey, po, engine.scan(driver, options.withLocators(po.locators()).withTrackChanges(trackChanges)));
+            merge(pageKey, po, engine.scan(driver, options.withLocators(po.locators())
+                    .withTrackChanges(trackChanges).withRects(withRects)));
         } catch (Exception e) {
             LOG.warn("[UiCoverage] DOM inventory scan failed for {}: {}", pageKey, e.getMessage());
         }
@@ -121,6 +127,10 @@ public class DomInventoryScanner {
                         .displayName(field.displayName())
                         .build(), Origin.DOM_SCAN);
             }
+            inventory.get(field.key()).ifPresent(e -> {
+                if (match.rect() != null) e.setRect(rect(match.rect()));
+                if (field.locator().isCollection()) e.updateCollectionSize(match.count());
+            });
         });
 
         for (ElementInfo info : result.elements()) {
@@ -133,7 +143,14 @@ public class DomInventoryScanner {
             inventory.merge(DiscoveredElement.builder(pageKey, key.getSelector(), Origin.DOM_SCAN)
                     .displayName(displayName != null ? displayName : key.getSelector().getValue())
                     .build(), Origin.DOM_SCAN);
+            if (info.rect() != null && info.rect().width() > 0) {
+                inventory.get(key).ifPresent(e -> e.setRect(rect(info.rect())));
+            }
         }
+    }
+
+    private static Rect rect(ElementInfo.Rect r) {
+        return new Rect(r.x(), r.y(), r.width(), r.height());
     }
 
     /**

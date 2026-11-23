@@ -16,6 +16,8 @@ public class CoverageInventory {
 
     private final ConcurrentHashMap<ElementKey, CoverageEntry> entries = new ConcurrentHashMap<>();
     private final Set<PageKey> visitedPages = ConcurrentHashMap.newKeySet();
+    /** Page → screenshot taken when the page was first scanned. */
+    private final ConcurrentHashMap<PageKey, PageScreenshot> screenshots = new ConcurrentHashMap<>();
     /** Page → tests that opened it. */
     private final ConcurrentHashMap<PageKey, Set<String>> pageTests = new ConcurrentHashMap<>();
 
@@ -39,6 +41,22 @@ public class CoverageInventory {
     public List<String> testsOfPage(PageKey page) {
         Set<String> t = pageTests.get(page);
         return t == null ? List.of() : t.stream().sorted().toList();
+    }
+
+    public void setScreenshot(PageKey page, PageScreenshot shot) {
+        if (page != null && shot != null) screenshots.putIfAbsent(page, shot);
+    }
+
+    public Optional<PageScreenshot> screenshot(PageKey page) {
+        return Optional.ofNullable(screenshots.get(page));
+    }
+
+    public boolean hasScreenshot(PageKey page) {
+        return screenshots.containsKey(page);
+    }
+
+    public Map<PageKey, PageScreenshot> screenshots() {
+        return Map.copyOf(screenshots);
     }
 
     /** Pages that were actually opened during the run. */
@@ -127,5 +145,6 @@ public class CoverageInventory {
         entries.clear();
         visitedPages.clear();
         pageTests.clear();
+        screenshots.clear();
     }
 }

@@ -630,19 +630,23 @@
      * locators: [{id, steps}] → {results: {id: {count, visible}}, byNode: Map<node, [id]>}
      * count = -1 for a locator that failed (invalid selector).
      */
-    function matchLocators(locators) {
+    function matchLocators(locators, withRects) {
         var results = {}, byNode = new Map();
         for (var i = 0; i < locators.length; i++) {
             var l = locators[i], nodes;
             try { nodes = locate(l.steps); } catch (e) { results[l.id] = { count: -1, visible: 0 }; continue; }
-            var visible = 0;
+            var visible = 0, rect = null;
             for (var k = 0; k < nodes.length; k++) {
-                if (isVisible(nodes[k])) visible++;
+                if (isVisible(nodes[k])) {
+                    visible++;
+                    if (withRects && !rect) rect = rectOf(nodes[k]);   // first rendered match
+                }
                 var ids = byNode.get(nodes[k]);
                 if (!ids) { ids = []; byNode.set(nodes[k], ids); }
                 ids.push(l.id);
             }
             results[l.id] = { count: nodes.length, visible: visible };
+            if (rect) results[l.id].rect = rect;
         }
         return { results: results, byNode: byNode };
     }
@@ -690,7 +694,7 @@
         var nodes = [];
         collect(document, selector, !!opts.deep, new Set(), nodes);
 
-        var matched = matchLocators(opts.locators || []);
+        var matched = matchLocators(opts.locators || [], !!opts.rects);
 
         var elements = [];
         for (var i = 0; i < nodes.length; i++) {
@@ -705,6 +709,7 @@
                 // coverage: a declared element is represented by its PageObject entry — no description needed
                 d = ids.length ? { tag: tagOf(el) } : describeKey(el);
                 d.visible = visible;
+                if (opts.rects && !ids.length) d.rect = rectOf(el);   // for the visual report
             } else {
                 d = describe(el);
             }
@@ -805,7 +810,14 @@
         scan: scan,
         scanIfChanged: scanIfChanged,
         locate: locate,
-        matchLocators: function (locators) { return matchLocators(locators).results; },
+        matchLocators: function (locators) { return matchLocators(locators, false).results; },
+        pageSize: function () {
+            var d = document.documentElement, b = document.body || d;
+            return { width: Math.max(d.scrollWidth, b.scrollWidth, d.clientWidth),
+                     height: Math.max(d.scrollHeight, b.scrollHeight, d.clientHeight),
+                     viewportWidth: window.innerWidth, viewportHeight: window.innerHeight,
+                     scrollX: window.scrollX, scrollY: window.scrollY };
+        },
         resolve: resolve,
         observe: observe,
         drainObserved: drainObserved,

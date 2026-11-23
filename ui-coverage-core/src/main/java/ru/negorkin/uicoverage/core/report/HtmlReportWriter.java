@@ -1,23 +1,34 @@
 package ru.negorkin.uicoverage.core.report;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.SerializationFeature;
+import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
+import ru.negorkin.uicoverage.core.model.PageScreenshot;
+
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.stream.Collectors;
+import java.util.Base64;
+import java.util.LinkedHashMap;
+import java.util.Map;
 
 /**
- * Writes a {@link CoverageReport} as a self-contained HTML file.
- *
- * <p>The template {@code report-template.html} lives in
- * {@code ui-coverage-core/src/main/resources/} and contains placeholder
- * tokens replaced at write time.</p>
+ * Writes {@code report.html}: one self-contained file (data and page screenshots embedded) that renders
+ * the visual report in the browser — pages with element boxes over the screenshot, filters by state and
+ * by test, element and test tables. Template: {@code report-template.html}.
  */
 public class HtmlReportWriter {
 
+    /** Stop embedding screenshots past this total, so the HTML stays openable. */
+    private static final long MAX_EMBEDDED_BYTES = 25L * 1024 * 1024;
+
     private final Path outputDir;
+    private final ObjectMapper json = new ObjectMapper()
+            .registerModule(new JavaTimeModule())
+            .disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS);
 
     public HtmlReportWriter(Path outputDir) {
         this.outputDir = outputDir;
@@ -26,8 +37,9 @@ public class HtmlReportWriter {
     public Path write(CoverageReport report) {
         try {
             Files.createDirectories(outputDir);
-            String template = loadTemplate();
-            String html = render(template, report);
+            String html = loadTemplate()
+                    .replace("/*{{DATA}}*/null", safeForScript(json.writeValueAsString(report)))
+                    .replace("/*{{SHOTS}}*/null", safeForScript(json.writeValueAsString(screenshots(report))));
             Path file = outputDir.resolve("report.html");
             Files.writeString(file, html, StandardCharsets.UTF_8);
             return file;
@@ -36,88 +48,35 @@ public class HtmlReportWriter {
         }
     }
 
-    // ── rendering ─────────────────────────────────────────────────────────────
-
-    private String render(String template, CoverageReport r) {
-        CoverageReport.Summary s = r.getSummary();
-
-        String pagesRows = r.getPages().stream()
-                .map(this::renderPageRow)
-                .collect(Collectors.joining("\n"));
-
-        String uncoveredRows = r.getPages().stream()
-                .flatMap(p -> p.getElements().stream()
-                        .filter(e -> !"COVERED".equals(e.getState()) && !"OBSERVED".equals(e.getState()))
-                        .map(e -> renderUncoveredRow(p.getPageKey(), e)))
-                .collect(Collectors.joining("\n"));
-
-        return template
-                .replace("{{GENERATED_AT}}",    r.getGeneratedAt().toString())
-                .replace("{{PAGES_PCT}}",        pct(s.getPagesCoveragePercent()))
-                .replace("{{PAGES_COLOR}}",      colorClass(s.getPagesCoveragePercent(), 80, 50))
-                .replace("{{INTERACT_PCT}}",     pct(s.getInteractionPercent()))
-                .replace("{{INTERACT_COLOR}}",   colorClass(s.getInteractionPercent(), 60, 40))
-                .replace("{{VERIFY_PCT}}",       pct(s.getVerificationPercent()))
-                .replace("{{INTERACT_W}}",       pct(s.getInteractionPercentWeighted()))
-                .replace("{{VERIFY_W}}",         pct(s.getVerificationPercentWeighted()))
-                .replace("{{UNMAPPED}}",         unmapped(r.getUnmappedPageObjects()))
-                .replace("{{TOTAL_DECLARED}}",   str(s.getTotalDeclared()))
-                .replace("{{TOTAL_OBSERVED}}",   str(s.getTotalObserved()))
-                .replace("{{TOUCHED}}",          str(s.getTouched()))
-                .replace("{{UNTOUCHED}}",        str(s.getUntouchedDeclared()))
-                .replace("{{GHOST}}",            str(s.getGhostObserved()))
-                .replace("{{NEVER_DOM}}",        str(s.getDeclaredNeverInDom()))
-                .replace("{{PAGES_ROWS}}",       pagesRows)
-                .replace("{{UNCOVERED_ROWS}}",   uncoveredRows);
+    /** file name → data URI of the page screenshots referenced by the report. */
+    private Map<String, String> screenshots(CoverageReport report) throws IOException {
+        Map<String, String> out = new LinkedHashMap<>();
+        long total = 0;
+        for (PageCoverage page : report.getPages()) {
+            PageScreenshot shot = page.getScreenshot();
+            if (shot == null || out.containsKey(shot.file())) continue;
+            Path f = outputDir.resolve("screenshots").resolve(shot.file());
+            if (!Files.isRegularFile(f)) continue;
+            byte[] bytes = Files.readAllBytes(f);
+            total += bytes.length;
+            if (total > MAX_EMBEDDED_BYTES) {
+                out.put(shot.file(), "screenshots/" + shot.file());   // too big: link instead of embedding
+                continue;
+            }
+            out.put(shot.file(), "data:image/jpeg;base64," + Base64.getEncoder().encodeToString(bytes));
+        }
+        return out;
     }
 
-    private String renderPageRow(PageCoverage p) {
-        String cls = p.interactionPercent() >= 80 ? "good"
-                   : p.interactionPercent() >= 50 ? "warn" : "bad";
-        return "<tr class=\"" + cls + "\">"
-                + "<td>" + esc(p.getPageKey()) + "</td>"
-                + "<td>" + p.getTotalElements() + "</td>"
-                + "<td>" + p.getInteractedCount() + " (" + pct(p.interactionPercent()) + "%)</td>"
-                + "<td>" + p.getVerifiedCount()   + " (" + pct(p.verificationPercent()) + "%)</td>"
-                + "<td>" + p.getPageObjectOnlyUntouched() + "</td>"
-                + "<td>" + p.getGhostCount() + "</td>"
-                + "</tr>";
+    /** JSON inside {@code <script>}: never let data close the tag. */
+    private static String safeForScript(String jsonText) {
+        return jsonText.replace("</", "<\\/").replace("<!--", "<\\!--");
     }
-
-    private String renderUncoveredRow(String pageKey, ElementCoverage e) {
-        return "<tr>"
-                + "<td>" + esc(pageKey) + "</td>"
-                + "<td>" + esc(e.getDisplayName()) + "</td>"
-                + "<td><code>" + esc(e.getLocator() != null ? e.getLocator() : e.getSelectorCanonical()) + "</code></td>"
-                + "<td>" + esc(e.getState()) + "</td>"
-                + "<td>" + esc(e.getSelectorResolution()) + "</td>"
-                + "</tr>";
-    }
-
-    private String unmapped(java.util.List<String> classes) {
-        if (classes.isEmpty()) return "";
-        return "<h2>Unmapped PageObjects</h2><p>Selenide fields, but no <code>@Page</code> / <code>@Fragment</code> "
-                + "/ <code>ui-coverage.pages</code> mapping — not counted:</p><ul>"
-                + classes.stream().map(c -> "<li><code>" + esc(c) + "</code></li>").collect(Collectors.joining())
-                + "</ul>";
-    }
-
-    // ── template ──────────────────────────────────────────────────────────────
 
     private String loadTemplate() throws IOException {
         try (InputStream is = getClass().getResourceAsStream("/report-template.html")) {
             if (is == null) throw new IOException("report-template.html not found in classpath");
             return new String(is.readAllBytes(), StandardCharsets.UTF_8);
         }
-    }
-
-    private static String pct(double v) { return String.format("%.1f", v); }
-    private static String str(int v)    { return String.valueOf(v); }
-    private static String colorClass(double v, double good, double warn) {
-        return v >= good ? "good" : v >= warn ? "warn" : "bad";
-    }
-    private static String esc(String s) {
-        if (s == null) return "";
-        return s.replace("&","&amp;").replace("<","&lt;").replace(">","&gt;");
     }
 }

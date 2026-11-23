@@ -17,6 +17,7 @@ import java.util.Set;
  * @param entries           inventory entries
  * @param unmappedPageObjects PageObject classes that could not be mapped to a page
  * @param pageTests         page template → tests that opened it
+ * @param screenshots       page template → screenshot metadata (files in {@code <output-dir>/screenshots})
  */
 public record InventorySnapshot(String runId,
                                 long pid,
@@ -28,11 +29,13 @@ public record InventorySnapshot(String runId,
                                 List<String> visitedPages,
                                 List<Entry> entries,
                                 List<String> unmappedPageObjects,
-                                java.util.Map<String, List<String>> pageTests) {
+                                java.util.Map<String, List<String>> pageTests,
+                                java.util.Map<String, ru.negorkin.uicoverage.core.model.PageScreenshot> screenshots) {
 
     public InventorySnapshot {
         unmappedPageObjects = unmappedPageObjects == null ? List.of() : List.copyOf(unmappedPageObjects);
         pageTests = pageTests == null ? java.util.Map.of() : java.util.Map.copyOf(pageTests);
+        screenshots = screenshots == null ? java.util.Map.of() : java.util.Map.copyOf(screenshots);
     }
 
 
@@ -53,7 +56,10 @@ public record InventorySnapshot(String runId,
                         String declaredAt,
                         java.util.Map<String, String> tests,
                         String suggestedCss,
-                        String suggestedXpath) {
+                        String suggestedXpath,
+                        ru.negorkin.uicoverage.core.model.Rect rect,
+                        int collectionSize,
+                        int touchedItems) {
         public Entry {
             tests = tests == null ? java.util.Map.of() : java.util.Map.copyOf(tests);
         }

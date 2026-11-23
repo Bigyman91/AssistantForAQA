@@ -57,6 +57,17 @@ public class SelectorEngine {
         return raw == null ? java.util.Optional.empty() : java.util.Optional.of(ScanResult.from(raw));
     }
 
+    /** Document and viewport size, scroll position (CSS pixels). */
+    public record PageSize(int width, int height, int viewportWidth, int viewportHeight, int scrollX, int scrollY) {}
+
+    public PageSize pageSize(WebDriver driver) {
+        Object raw = call(driver, "pageSize()");
+        if (!(raw instanceof Map<?, ?> m)) return new PageSize(0, 0, 0, 0, 0, 0);
+        return new PageSize(JsValues.integer(m.get("width")), JsValues.integer(m.get("height")),
+                JsValues.integer(m.get("viewportWidth")), JsValues.integer(m.get("viewportHeight")),
+                JsValues.integer(m.get("scrollX")), JsValues.integer(m.get("scrollY")));
+    }
+
     /** Describe a single element (attributes, visibility, container). */
     public ElementInfo describe(WebDriver driver, WebElement element) {
         return ElementInfo.from(call(driver, "describe(arguments[0])", unwrap(element)));

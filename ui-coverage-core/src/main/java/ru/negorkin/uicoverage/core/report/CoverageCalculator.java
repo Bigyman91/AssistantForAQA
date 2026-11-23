@@ -27,7 +27,8 @@ public class CoverageCalculator {
 
         List<PageCoverage> pages = byPage.entrySet().stream()
                 .map(en -> new PageCoverage(en.getKey().getTemplate(), en.getValue(),
-                        inventory.testsOfPage(en.getKey())))
+                        inventory.testsOfPage(en.getKey()))
+                        .withScreenshot(inventory.screenshot(en.getKey()).orElse(null)))
                 .sorted(Comparator.comparing(PageCoverage::getPageKey))
                 .toList();
 

@@ -2,100 +2,265 @@
 <html lang="ru">
 <head>
 <meta charset="UTF-8"/>
-<title>UI Coverage Report</title>
+<title>UI Coverage — отчёт</title>
 <style>
-  body { font-family: system-ui, sans-serif; margin: 2rem; color: #1a1a1a; background: #f8f9fa; }
-  h1   { font-size: 1.6rem; margin-bottom: 0.25rem; }
-  .meta { color: #666; font-size: 0.85rem; margin-bottom: 2rem; }
-  .cards { display: flex; gap: 1.5rem; flex-wrap: wrap; margin-bottom: 2rem; }
-  .card { background: #fff; border: 1px solid #e0e0e0; border-radius: 8px;
-          padding: 1rem 1.5rem; min-width: 160px; box-shadow: 0 1px 3px rgba(0,0,0,.06); }
-  .card-label { font-size: 0.75rem; color: #666; text-transform: uppercase; letter-spacing: .05em; }
-  .card-value { font-size: 2rem; font-weight: 700; margin-top: .25rem; }
-  .card-value.good { color: #2e7d32; } .card-value.warn { color: #e65100; } .card-value.bad { color: #c62828; }
-  .card-sub { font-size: 0.8rem; color: #888; margin-top: .15rem; }
-  h2 { font-size: 1.1rem; margin: 2rem 0 .5rem; border-bottom: 1px solid #ddd; padding-bottom: .3rem; }
-  table { width: 100%; border-collapse: collapse; background: #fff;
-          border: 1px solid #e0e0e0; border-radius: 8px; overflow: hidden;
-          box-shadow: 0 1px 3px rgba(0,0,0,.06); }
-  th   { background: #f1f3f5; text-align: left; padding: .6rem 1rem;
-         font-size: .78rem; color: #555; text-transform: uppercase; letter-spacing: .05em; }
-  td   { padding: .55rem 1rem; font-size: .88rem; border-top: 1px solid #f0f0f0; }
-  tr.good td:first-child { border-left: 3px solid #2e7d32; }
-  tr.warn td:first-child { border-left: 3px solid #e65100; }
-  tr.bad  td:first-child { border-left: 3px solid #c62828; }
-  code { background: #f1f3f5; padding: .1em .35em; border-radius: 3px; font-size: .82em; }
+  :root { --verified:#2e7d32; --interacted:#f9a825; --uncovered:#c62828; --ghost:#616161; --observed:#64b5f6; --never:#8e24aa; }
+  * { box-sizing: border-box; }
+  body { font-family: system-ui, -apple-system, sans-serif; margin: 0; color: #1a1a1a; background: #f4f5f7; }
+  header { background: #fff; border-bottom: 1px solid #e3e5e8; padding: 1rem 1.5rem; }
+  h1 { font-size: 1.35rem; margin: 0; }
+  .meta { color: #666; font-size: .8rem; margin-top: .2rem; }
+  main { padding: 1rem 1.5rem 3rem; }
+  .cards { display: flex; gap: .8rem; flex-wrap: wrap; margin-bottom: 1rem; }
+  .card { background: #fff; border: 1px solid #e3e5e8; border-radius: 8px; padding: .7rem 1rem; min-width: 150px; }
+  .card .l { font-size: .7rem; color: #666; text-transform: uppercase; letter-spacing: .04em; }
+  .card .v { font-size: 1.6rem; font-weight: 700; }
+  .card .s { font-size: .75rem; color: #888; }
+  .good { color: var(--verified); } .warn { color: #e65100; } .bad { color: var(--uncovered); }
+  .tabs { display: flex; gap: .3rem; margin: .5rem 0 1rem; }
+  .tabs button { border: 1px solid #d0d4d9; background: #fff; padding: .4rem .9rem; border-radius: 6px; cursor: pointer; }
+  .tabs button.on { background: #1a1a1a; color: #fff; border-color: #1a1a1a; }
+  .layout { display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: 1rem; align-items: start; }
+  .layout > div { min-width: 0; }
+  #testSel { max-width: 320px; }
+  .side { background: #fff; border: 1px solid #e3e5e8; border-radius: 8px; overflow: hidden; position: sticky; top: .5rem; }
+  .side .p { padding: .55rem .8rem; border-bottom: 1px solid #f0f1f3; cursor: pointer; }
+  .side .p:hover { background: #f6f7f9; } .side .p.on { background: #eef3ff; }
+  .side .p .n { font-family: ui-monospace, monospace; font-size: .85rem; word-break: break-all; }
+  .side .p .c { font-size: .75rem; color: #666; }
+  .panel { background: #fff; border: 1px solid #e3e5e8; border-radius: 8px; padding: 1rem; margin-bottom: 1rem; }
+  .filters { display: flex; flex-wrap: wrap; gap: .8rem; align-items: center; font-size: .85rem; margin: .4rem 0 .8rem; }
+  .filters label { cursor: pointer; display: inline-flex; gap: .3rem; align-items: center; }
+  .sw { display: inline-block; width: 12px; height: 12px; border-radius: 2px; border: 2px solid; }
+  .shot { position: relative; border: 1px solid #e3e5e8; overflow: hidden; background: #fafafa; }
+  .shot img { display: block; width: 100%; height: auto; }
+  .box { position: absolute; border: 2px solid; border-radius: 2px; cursor: pointer; }
+  .box:hover { outline: 2px solid #1a1a1a; z-index: 5; }
+  .box.dim { opacity: .15; }
+  .box.ghost { border-style: dashed; }
+  .noshot { color: #888; font-size: .85rem; padding: 1rem; }
+  #tip { position: fixed; z-index: 20; display: none; max-width: 460px; background: #1a1a1a; color: #fff; padding: .6rem .7rem;
+         border-radius: 6px; font-size: .8rem; line-height: 1.35; pointer-events: none; }
+  #tip code { color: #ffd54f; word-break: break-all; }
+  table { width: 100%; border-collapse: collapse; font-size: .82rem; }
+  th { text-align: left; background: #f6f7f9; padding: .45rem .6rem; font-weight: 600; border-bottom: 1px solid #e3e5e8; }
+  td { padding: .4rem .6rem; border-bottom: 1px solid #f0f1f3; vertical-align: top; }
+  tr.hl td { background: #fffbe6; }
+  code { font-family: ui-monospace, monospace; font-size: .78rem; }
+  .state { font-size: .7rem; font-weight: 700; padding: .1rem .35rem; border-radius: 4px; color: #fff; white-space: nowrap; }
+  .muted { color: #888; }
+  .warnbox { background: #fff8e1; border: 1px solid #ffe082; border-radius: 8px; padding: .7rem 1rem; margin-bottom: 1rem; font-size: .85rem; }
+  details summary { cursor: pointer; }
 </style>
 </head>
 <body>
-<h1>UI Coverage Report</h1>
-<div class="meta">Generated at {{GENERATED_AT}}</div>
+<header>
+  <h1>Покрытие UI автотестами</h1>
+  <div class="meta" id="meta"></div>
+</header>
+<main>
+  <div class="cards" id="cards"></div>
+  <div id="unmapped"></div>
+  <div class="tabs">
+    <button id="tabPages" class="on">Страницы</button>
+    <button id="tabTests">Тесты</button>
+  </div>
+  <div id="viewPages" class="layout">
+    <div class="side" id="pageList"></div>
+    <div>
+      <div class="panel" id="pagePanel"></div>
+      <div class="panel" id="elementPanel"></div>
+    </div>
+  </div>
+  <div id="viewTests" style="display:none"><div class="panel" id="testPanel"></div></div>
+</main>
+<div id="tip"></div>
 
-<div class="cards">
-  <div class="card">
-    <div class="card-label">Pages visited</div>
-    <div class="card-value {{PAGES_COLOR}}">{{PAGES_PCT}}%</div>
-    <div class="card-sub">threshold 80%</div>
-  </div>
-  <div class="card">
-    <div class="card-label">Element interaction</div>
-    <div class="card-value {{INTERACT_COLOR}}">{{INTERACT_PCT}}%</div>
-    <div class="card-sub">average over pages · weighted {{INTERACT_W}}%</div>
-  </div>
-  <div class="card">
-    <div class="card-label">Element verification</div>
-    <div class="card-value">{{VERIFY_PCT}}%</div>
-    <div class="card-sub">average over pages · weighted {{VERIFY_W}}%</div>
-  </div>
-  <div class="card">
-    <div class="card-label">Declared (PO)</div>
-    <div class="card-value">{{TOTAL_DECLARED}}</div>
-    <div class="card-sub">{{NEVER_DOM}} never in DOM</div>
-  </div>
-  <div class="card">
-    <div class="card-label">Uncovered declared</div>
-    <div class="card-value bad">{{UNTOUCHED}}</div>
-  </div>
-  <div class="card">
-    <div class="card-label">Ghost elements</div>
-    <div class="card-value warn">{{GHOST}}</div>
-    <div class="card-sub">touched, not in PO</div>
-  </div>
-</div>
+<script>
+const REPORT = /*{{DATA}}*/null;
+const SHOTS = /*{{SHOTS}}*/null;
 
-<h2>Coverage by page</h2>
-<table>
-  <thead>
-    <tr>
-      <th>Page</th>
-      <th>Total</th>
-      <th>Interacted</th>
-      <th>Verified</th>
-      <th>PO untouched</th>
-      <th>Ghosts</th>
-    </tr>
-  </thead>
-  <tbody>
-    {{PAGES_ROWS}}
-  </tbody>
-</table>
+const STATES = {
+  COVERED:            { label: 'Покрыт',           color: 'var(--verified)' },
+  UNCOVERED_DECLARED: { label: 'Не покрыт',        color: 'var(--uncovered)' },
+  NEVER_IN_DOM:       { label: 'Не отрисовался',   color: 'var(--never)' },
+  GHOST:              { label: 'Призрак (нет в PO)', color: 'var(--ghost)' },
+  OBSERVED:           { label: 'Только в DOM',     color: 'var(--observed)' }
+};
+const shown = new Set(['COVERED', 'UNCOVERED_DECLARED', 'NEVER_IN_DOM', 'GHOST', 'OBSERVED']);
+let currentPage = null, currentTest = '';
 
-{{UNMAPPED}}
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const pct = v => (Math.round(v * 10) / 10).toFixed(1) + '%';
+const cls = (v, good, warn) => v >= good ? 'good' : v >= warn ? 'warn' : 'bad';
+const shortTest = id => { const h = id.indexOf('#'); const c = h < 0 ? id : id.slice(0, h); return c.slice(c.lastIndexOf('.') + 1) + (h < 0 ? '' : id.slice(h)); };
 
-<h2>Uncovered / notable elements</h2>
-<table>
-  <thead>
-    <tr>
-      <th>Page</th>
-      <th>Name</th>
-      <th>Selector</th>
-      <th>State</th>
-      <th>Selector source</th>
-    </tr>
-  </thead>
-  <tbody>
-    {{UNCOVERED_ROWS}}
-  </tbody>
-</table>
+/** Box colour: verified green, interaction-only amber, otherwise by state. */
+function colorOf(e) {
+  if (e.state === 'COVERED') return e.maxInteraction === 'VERIFIED' ? 'var(--verified)' : 'var(--interacted)';
+  return STATES[e.state].color;
+}
+function levelLabel(e) {
+  if (!e.maxInteraction) return '<span class="muted">—</span>';
+  return e.maxInteraction === 'VERIFIED' ? 'проверен' : e.maxInteraction === 'INTERACTED' ? 'взаимодействие' : e.maxInteraction;
+}
+function stateBadge(e) {
+  return '<span class="state" style="background:' + colorOf(e) + '">' + esc(STATES[e.state].label) + '</span>';
+}
+function locatorOf(e) {
+  if (e.locator) return '<code>' + esc(e.locator) + '</code>';
+  if (e.suggestedCss || e.suggestedXpath) {
+    return '<span class="muted">предложено:</span> <code>' + esc(e.suggestedCss || '') + '</code>'
+        + (e.suggestedXpath ? '<br><code>' + esc(e.suggestedXpath) + '</code>' : '');
+  }
+  return '<code class="muted">' + esc(e.selectorCanonical) + '</code>';
+}
+function items(e) {
+  return e.collection && e.collectionSize ? ' <span class="muted">(тронуто ' + e.touchedItems + ' из ' + e.collectionSize + ')</span>' : '';
+}
+
+// ── header ─────────────────────────────────────────────────────────────────
+function renderHeader() {
+  const s = REPORT.summary;
+  document.getElementById('meta').textContent = 'Сформирован ' + new Date(REPORT.generatedAt).toLocaleString();
+  const card = (l, v, c, sub) => '<div class="card"><div class="l">' + l + '</div><div class="v ' + (c || '') + '">' + v + '</div>'
+      + (sub ? '<div class="s">' + sub + '</div>' : '') + '</div>';
+  document.getElementById('cards').innerHTML =
+      card('Страницы', pct(s.pagesCoveragePercent), cls(s.pagesCoveragePercent, 80, 50), s.visitedPages + ' из ' + s.totalPages + ' открыты')
+    + card('Взаимодействие', pct(s.interactionPercent), cls(s.interactionPercent, 60, 40), 'среднее по страницам · взвешенно ' + pct(s.interactionPercentWeighted))
+    + card('Проверка', pct(s.verificationPercent), '', 'среднее по страницам · взвешенно ' + pct(s.verificationPercentWeighted))
+    + card('Задекларировано (PO)', s.totalDeclared, '', s.declaredNeverInDom + ' ни разу не отрисовались')
+    + card('Не покрыто', s.untouchedDeclared, 'bad', 'есть в PO, тесты не трогали')
+    + card('Призраки', s.ghostObserved, 'warn', 'тронуты, но нет в PO');
+  if (REPORT.unmappedPageObjects && REPORT.unmappedPageObjects.length) {
+    document.getElementById('unmapped').innerHTML = '<div class="warnbox"><b>PageObject без привязки к странице (unmapped)</b> — '
+      + 'есть поля Selenide, но нет <code>@Page</code> / <code>@Fragment</code> / <code>ui-coverage.pages</code>; их элементы не учитываются:<br>'
+      + REPORT.unmappedPageObjects.map(c => '<code>' + esc(c) + '</code>').join(', ') + '</div>';
+  }
+}
+
+// ── pages ──────────────────────────────────────────────────────────────────
+function pagePct(p) { return p.totalElements ? p.interactedCount * 100 / p.totalElements : 0; }
+
+function renderPageList() {
+  const list = document.getElementById('pageList');
+  list.innerHTML = REPORT.pages.map((p, i) => {
+    const v = pagePct(p);
+    return '<div class="p' + (p === currentPage ? ' on' : '') + '" data-i="' + i + '"><div class="n">' + esc(p.pageKey) + '</div>'
+      + '<div class="c"><span class="' + cls(v, 80, 50) + '">' + pct(v) + '</span> · ' + p.totalElements + ' эл. · '
+      + p.pageObjectOnlyUntouched + ' не покрыто · ' + p.ghostCount + ' призр.</div></div>';
+  }).join('');
+  list.querySelectorAll('.p').forEach(el => el.onclick = () => {
+    currentPage = REPORT.pages[+el.dataset.i]; currentTest = '';
+    history.replaceState(null, '', '#page=' + encodeURIComponent(currentPage.pageKey));   // shareable link
+    renderPages();
+  });
+}
+
+function matchesTest(e) { return !currentTest || (e.tests && e.tests[currentTest]); }
+
+function renderPagePanel() {
+  const p = currentPage, panel = document.getElementById('pagePanel');
+  if (!p) { panel.innerHTML = '<div class="noshot">Нет данных.</div>'; return; }
+  const tests = p.tests || [];
+  const stateFilters = Object.keys(STATES).map(k => '<label><input type="checkbox" data-s="' + k + '"' + (shown.has(k) ? ' checked' : '') + '>'
+      + '<span class="sw" style="border-color:' + STATES[k].color + (k === 'GHOST' ? ';border-style:dashed' : '') + '"></span>' + STATES[k].label + '</label>').join('');
+  const testFilter = '<label>Тест: <select id="testSel"><option value="">все</option>'
+      + tests.map(t => '<option value="' + esc(t) + '"' + (t === currentTest ? ' selected' : '') + '>' + esc(shortTest(t)) + '</option>').join('')
+      + '</select></label>';
+  let html = '<h3 style="margin:0"><code>' + esc(p.pageKey) + '</code></h3>'
+      + '<div class="muted" style="font-size:.8rem">Открывали тесты: ' + (tests.length ? tests.map(t => esc(shortTest(t))).join(', ') : '—') + '</div>'
+      + '<div class="filters">' + stateFilters + testFilter
+      + '<span class="muted">жёлтый — только взаимодействие, зелёный — проверен</span></div>';
+  const shot = p.screenshot, src = shot && SHOTS[shot.file];
+  if (src) {
+    html += '<div class="shot" id="shot"><img src="' + src + '" alt="' + esc(p.pageKey) + '">';
+    p.elements.forEach((e, i) => {
+      if (!e.rect || !shown.has(e.state)) return;
+      const r = e.rect;
+      html += '<div class="box' + (e.state === 'GHOST' ? ' ghost' : '') + (matchesTest(e) ? '' : ' dim') + '" data-i="' + i + '" style="'
+        + 'left:' + (r.x * 100 / shot.width) + '%;top:' + (r.y * 100 / shot.height) + '%;'
+        + 'width:' + (r.width * 100 / shot.width) + '%;height:' + (r.height * 100 / shot.height) + '%;'
+        + 'border-color:' + colorOf(e) + '"></div>';
+    });
+    html += '</div>' + (shot.fullPage ? '' : '<div class="muted" style="font-size:.75rem">Скриншот видимой области (не Chrome) — элементы ниже не показаны.</div>');
+  } else {
+    html += '<div class="noshot">Скриншота нет (выключен <code>report.screenshots</code> или страница не открывалась в этом прогоне).</div>';
+  }
+  panel.innerHTML = html;
+  panel.querySelectorAll('input[data-s]').forEach(cb => cb.onchange = () => { cb.checked ? shown.add(cb.dataset.s) : shown.delete(cb.dataset.s); renderPages(); });
+  const sel = document.getElementById('testSel');
+  if (sel) sel.onchange = () => { currentTest = sel.value; renderPages(); };
+  panel.querySelectorAll('.box').forEach(b => {
+    const e = p.elements[+b.dataset.i];
+    b.onmousemove = ev => showTip(ev, e);
+    b.onmouseleave = hideTip;
+    b.onclick = () => { const row = document.getElementById('row-' + b.dataset.i); if (row) { row.scrollIntoView({ block: 'center' }); row.classList.add('hl'); setTimeout(() => row.classList.remove('hl'), 1500); } };
+  });
+}
+
+function renderElementPanel() {
+  const p = currentPage, panel = document.getElementById('elementPanel');
+  if (!p) { panel.innerHTML = ''; return; }
+  const rows = p.elements.map((e, i) => ({ e, i })).filter(x => shown.has(x.e.state) && matchesTest(x.e));
+  panel.innerHTML = '<table><thead><tr><th>Элемент</th><th>Статус</th><th>Уровень</th><th>Локатор</th><th>Объявлен</th><th>Тесты</th></tr></thead><tbody>'
+    + rows.map(({ e, i }) => '<tr id="row-' + i + '"><td>' + esc(e.displayName) + items(e) + '</td><td>' + stateBadge(e) + '</td><td>' + levelLabel(e) + '</td>'
+      + '<td>' + locatorOf(e) + '</td><td>' + (e.declaredAt ? '<code>' + esc(e.declaredAt) + '</code>' : e.declaredIn ? '<code>' + esc(e.declaredIn) + '</code>' : '<span class="muted">—</span>') + '</td>'
+      + '<td>' + testsCell(e) + '</td></tr>').join('')
+    + '</tbody></table>' + (rows.length ? '' : '<div class="noshot">Нет элементов под выбранные фильтры.</div>');
+}
+
+function testsCell(e) {
+  const t = Object.keys(e.tests || {});
+  if (!t.length) return '<span class="muted">—</span>';
+  return t.map(id => esc(shortTest(id)) + ' <span class="muted">(' + (e.tests[id] === 'VERIFIED' ? 'проверка' : 'взаим.') + ')</span>').join('<br>');
+}
+
+function showTip(ev, e) {
+  const tip = document.getElementById('tip');
+  tip.innerHTML = '<b>' + esc(e.displayName) + '</b>' + items(e) + '<br>' + esc(STATES[e.state].label)
+    + (e.maxInteraction ? ' · ' + levelLabel(e) : '') + '<br>' + locatorOf(e)
+    + (e.declaredAt ? '<br><span style="color:#aaa">' + esc(e.declaredAt) + '</span>' : '')
+    + (Object.keys(e.tests || {}).length ? '<br>Тесты: ' + Object.keys(e.tests).map(t => esc(shortTest(t))).join(', ') : '');
+  tip.style.display = 'block';
+  const x = Math.min(ev.clientX + 14, window.innerWidth - tip.offsetWidth - 8);
+  const y = Math.min(ev.clientY + 14, window.innerHeight - tip.offsetHeight - 8);
+  tip.style.left = x + 'px'; tip.style.top = y + 'px';
+}
+function hideTip() { document.getElementById('tip').style.display = 'none'; }
+
+function renderPages() { renderPageList(); renderPagePanel(); renderElementPanel(); }
+
+// ── tests ──────────────────────────────────────────────────────────────────
+function renderTests() {
+  const tests = REPORT.tests || [];
+  document.getElementById('testPanel').innerHTML = tests.length
+    ? '<table><thead><tr><th>Тест</th><th>Страницы</th><th>Взаимодействие</th><th>Проверка</th><th>Призраки</th></tr></thead><tbody>'
+      + tests.map(t => '<tr><td><details><summary><code>' + esc(t.testId) + '</code></summary>'
+        + (t.elements.length ? '<ul>' + t.elements.map(x => '<li><code>' + esc(x.page) + '</code> — ' + esc(x.element)
+            + ' <span class="muted">(' + (x.level === 'VERIFIED' ? 'проверка' : 'взаимодействие') + (x.ghost ? ', призрак' : '') + ')</span></li>').join('') + '</ul>'
+          : '<div class="muted">элементов не трогал</div>')
+        + '</details></td><td>' + t.pages.map(p => '<code>' + esc(p) + '</code>').join('<br>') + '</td><td>' + t.interacted + '</td><td>' + t.verified + '</td><td>' + t.ghosts + '</td></tr>').join('')
+      + '</tbody></table>'
+    : '<div class="noshot">Касания не привязаны к тестам (тесты запускались без интеграции TestNG / JUnit 5).</div>';
+}
+
+// ── tabs & start ───────────────────────────────────────────────────────────
+document.getElementById('tabPages').onclick = () => switchTab(true);
+document.getElementById('tabTests').onclick = () => switchTab(false);
+function switchTab(pages) {
+  document.getElementById('tabPages').classList.toggle('on', pages);
+  document.getElementById('tabTests').classList.toggle('on', !pages);
+  document.getElementById('viewPages').style.display = pages ? '' : 'none';
+  document.getElementById('viewTests').style.display = pages ? 'none' : '';
+}
+
+renderHeader();
+const linked = location.hash.startsWith('#page=') ? decodeURIComponent(location.hash.slice(6)) : null;
+currentPage = REPORT.pages.find(p => p.pageKey === linked)
+    || REPORT.pages.slice().sort((a, b) => pagePct(a) - pagePct(b))[0] || null;   // else the weakest page
+renderPages();
+renderTests();
+</script>
 </body>
 </html>

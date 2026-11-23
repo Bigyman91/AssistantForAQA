@@ -40,6 +40,7 @@ public class CoverageWebDriverListener implements WebDriverListener {
     private final ThreadLocal<String> lastUrl = new ThreadLocal<>();
 
     private volatile boolean scanEveryAction;
+    private volatile ru.negorkin.uicoverage.selenide.dom.PageScreenshotTaker screenshots;
 
     public CoverageWebDriverListener(CoverageInventory inventory,
                                      UrlNormalizer urlNormalizer,
@@ -230,7 +231,14 @@ public class CoverageWebDriverListener implements WebDriverListener {
             r = domScanner.resolve(driver, urlNormalizer.normalizeLiveUrl(r.url()), element);
         }
         for (ElementKey key : r.keys()) inventory.markTouched(key, type);
-        if (!r.declared()) suggestSelectors(driver, element, r.keys());
+        if (r.declared()) {
+            String node = elementId(element);   // $$: count distinct items touched
+            for (ElementKey key : r.keys()) {
+                inventory.get(key).filter(e -> e.isCollection()).ifPresent(e -> e.recordTouchedNode(node));
+            }
+        } else {
+            suggestSelectors(driver, element, r.keys());
+        }
     }
 
     /**
@@ -256,8 +264,18 @@ public class CoverageWebDriverListener implements WebDriverListener {
     private void processNavigation(WebDriver driver, String url) {
         PageKey page = urlNormalizer.normalizeLiveUrl(url);
         inventory.markPageVisited(page);
-        domScanner.scan(driver, page);
+        // first visit of a page: element boxes + screenshot for the visual report
+        boolean shoot = screenshots != null && !PageKey.UNKNOWN.equals(page) && !inventory.hasScreenshot(page);
+        domScanner.scan(driver, page, shoot);
+        if (shoot) {
+            screenshots.take(driver, page, domScanner.engine()).ifPresent(s -> inventory.setScreenshot(page, s));
+        }
         lastUrl.set(url);
+    }
+
+    /** Enable page screenshots for the visual report (null disables). */
+    public void setScreenshots(ru.negorkin.uicoverage.selenide.dom.PageScreenshotTaker taker) {
+        this.screenshots = taker;
     }
 
     private static String withoutFragment(String url) {

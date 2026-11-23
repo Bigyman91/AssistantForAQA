@@ -53,6 +53,24 @@ public class UiCoverageProperties {
 
     private Inspector inspector = new Inspector();
 
+    private Report report = new Report();
+
+    /** Visual report options. */
+    public static class Report {
+        /** Page screenshots with element boxes in report.html (one per page template). */
+        private boolean screenshots = true;
+        private int screenshotMaxHeight = 8000;
+        /** JPEG quality 1..100. */
+        private int screenshotQuality = 70;
+
+        public boolean isScreenshots()               { return screenshots; }
+        public void    setScreenshots(boolean v)      { this.screenshots = v; }
+        public int     getScreenshotMaxHeight()       { return screenshotMaxHeight; }
+        public void    setScreenshotMaxHeight(int v)  { this.screenshotMaxHeight = v; }
+        public int     getScreenshotQuality()         { return screenshotQuality; }
+        public void    setScreenshotQuality(int v)    { this.screenshotQuality = v; }
+    }
+
     // ── nested groups ─────────────────────────────────────────────────────────
 
     /** Passive inspection: collect page elements with selectors and generate PageObject drafts. */
@@ -146,6 +164,8 @@ public class UiCoverageProperties {
     public Thresholds getThresholds()                 { return thresholds; }
     public void   setThresholds(Thresholds v)         { this.thresholds = v; }
     public Inspector getInspector()                   { return inspector; }
+    public Report getReport()                         { return report; }
+    public void   setReport(Report v)                 { this.report = v; }
     public void   setInspector(Inspector v)           { this.inspector = v; }
 
     /** The Spring-independent configuration the {@code UiCoverage} facade is built from. */
@@ -179,6 +199,10 @@ public class UiCoverageProperties {
         c.inspector.basePackage     = inspector.getBasePackage();
         c.inspector.elementSelector = inspector.getElementSelector();
         c.inspector.ignoreSelectors = new java.util.ArrayList<>(inspector.getIgnoreSelectors());
+
+        c.report.screenshots         = report.isScreenshots();
+        c.report.screenshotMaxHeight = report.getScreenshotMaxHeight();
+        c.report.screenshotQuality   = report.getScreenshotQuality();
         return c;
     }
 }

@@ -52,7 +52,9 @@ public final class Snapshots {
         }
         return new InventorySnapshot(runId == null ? "" : runId, ProcessHandle.current().pid(), Instant.now().toString(),
                 knownPagesTotal, thresholdPages, thresholdElements, failOnThreshold, visited, entries,
-                unmappedPageObjects, pageTests);
+                unmappedPageObjects, pageTests,
+                inventory.screenshots().entrySet().stream()
+                        .collect(Collectors.toMap(x -> x.getKey().getTemplate(), Map.Entry::getValue)));
     }
 
     private static InventorySnapshot.Entry entry(CoverageEntry e) {
@@ -67,7 +69,8 @@ public final class Snapshots {
                 e.getDeclaredIn(), e.getSelectorResolution(), e.getLocator(), e.isCollection(),
                 e.getDeclaredAt(),
                 e.getTests().entrySet().stream().collect(Collectors.toMap(Map.Entry::getKey, x -> x.getValue().name())),
-                e.getSuggestedCss(), e.getSuggestedXpath());
+                e.getSuggestedCss(), e.getSuggestedXpath(),
+                e.getRect(), e.getCollectionSize(), e.isCollection() ? e.getTouchedItems() : 0);
     }
 
     // ── files ────────────────────────────────────────────────────────────────
@@ -127,6 +130,7 @@ public final class Snapshots {
         for (InventorySnapshot s : snapshots) {
             s.visitedPages().forEach(p -> inventory.markPageVisited(new PageKey(p)));
             s.pageTests().forEach((p, tests) -> tests.forEach(t -> inventory.markPageVisitedBy(new PageKey(p), t)));
+            s.screenshots().forEach((p, shot) -> inventory.setScreenshot(new PageKey(p), shot));
             for (InventorySnapshot.Entry e : s.entries()) restore(inventory, e);
         }
         return inventory;
@@ -146,6 +150,9 @@ public final class Snapshots {
         }
         CoverageEntry entry = inventory.entry(new ElementKey(page, selector), e.displayName());
         if (e.declaredAt() != null) entry.setDeclaredAt(e.declaredAt());
+        if (e.rect() != null && entry.getRect() == null) entry.setRect(e.rect());
+        entry.updateCollectionSize(e.collectionSize());
+        entry.addTouchedItems(e.touchedItems());
         if (e.suggestedCss() != null || e.suggestedXpath() != null) {
             entry.setSuggestion(e.suggestedCss(), e.suggestedXpath());
         }

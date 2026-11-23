@@ -25,6 +25,9 @@ public final class ElementCoverage {
     private final java.util.Map<String, String> tests; // testId -> INTERACTED | VERIFIED
     private final String      suggestedCss;       // for GHOST elements
     private final String      suggestedXpath;
+    private final ru.negorkin.uicoverage.core.model.Rect rect;   // on the page screenshot
+    private final int         collectionSize;     // $$: items matched (M)
+    private final int         touchedItems;       // $$: distinct items touched (N)
 
     public ElementCoverage(CoverageEntry e) {
         this.selectorCanonical  = e.getKey().getSelector().getCanonical();
@@ -45,6 +48,9 @@ public final class ElementCoverage {
         this.tests              = java.util.Collections.unmodifiableMap(t);
         this.suggestedCss       = e.getSuggestedCss();
         this.suggestedXpath     = e.getSuggestedXpath();
+        this.rect               = e.getRect();
+        this.collectionSize     = e.getCollectionSize();
+        this.touchedItems       = e.isCollection() ? e.getTouchedItems() : 0;
     }
 
     /**
@@ -77,4 +83,7 @@ public final class ElementCoverage {
     public java.util.Map<String, String> getTests() { return tests; }
     public String      getSuggestedCss()       { return suggestedCss; }
     public String      getSuggestedXpath()     { return suggestedXpath; }
+    public ru.negorkin.uicoverage.core.model.Rect getRect() { return rect; }
+    public int         getCollectionSize()     { return collectionSize; }
+    public int         getTouchedItems()       { return touchedItems; }
 }
