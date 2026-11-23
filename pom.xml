@@ -23,6 +23,7 @@
         <module>ui-coverage-inspector</module>
         <module>ui-coverage-testng</module>
         <module>ui-coverage-junit5</module>
+        <module>ui-coverage-allure</module>
         <module>ui-coverage-spring-boot-starter</module>
         <module>ui-coverage-test-fixtures</module>
         <module>ui-coverage-example</module>
@@ -41,6 +42,8 @@
         <testng.version>7.12.0</testng.version>
         <javaparser.version>3.28.2</javaparser.version>
         <assertj.version>3.26.3</assertj.version>
+        <!-- Allure 2.x API (3.x changed the lifecycle API — not supported yet) -->
+        <allure.version>2.35.6</allure.version>
     </properties>
 
     <dependencyManagement>
@@ -104,6 +107,23 @@
             </dependency>
 
             <!-- jackson: all artifacts come from the Spring Boot BOM, one consistent version -->
+
+            <!-- allure -->
+            <dependency>
+                <groupId>io.qameta.allure</groupId>
+                <artifactId>allure-java-commons</artifactId>
+                <version>${allure.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>io.qameta.allure</groupId>
+                <artifactId>allure-testng</artifactId>
+                <version>${allure.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>ru.negorkin</groupId>
+                <artifactId>ui-coverage-allure</artifactId>
+                <version>${project.version}</version>
+            </dependency>
 
             <!-- assertj -->
             <dependency>

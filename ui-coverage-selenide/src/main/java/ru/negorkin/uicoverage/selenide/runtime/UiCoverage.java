@@ -70,6 +70,8 @@ public final class UiCoverage {
     /** This JVM's raw snapshot file name (stable, so repeated finish() calls overwrite it). */
     private final String snapshotFile = ProcessHandle.current().pid() + "-" + UUID.randomUUID() + ".json";
 
+    private volatile CoverageReport lastReport;
+
     private boolean pageObjectsScanned;
     private boolean listenersRegistered;
 
@@ -219,6 +221,7 @@ public final class UiCoverage {
             LOG.error("[UiCoverage] Coverage report could not be built", e);
             return null;
         }
+        lastReport = report;
 
         for (RunFinishedListener l : runListeners) {
             try {
@@ -300,6 +303,8 @@ public final class UiCoverage {
     // ── components ────────────────────────────────────────────────────────────
 
     public UiCoverageConfig config()                    { return config; }
+    /** The report built by the last {@link #finish()}, or null. */
+    public CoverageReport lastReport()                  { return lastReport; }
     public CoverageInventory inventory()                { return inventory; }
     public PageObjectRegistry registry()                { return registry; }
     public SelectorEngine engine()                      { return engine; }

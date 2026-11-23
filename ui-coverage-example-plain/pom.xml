@@ -33,6 +33,9 @@
                             <forkCount>2</forkCount>
                             <reuseForks>false</reuseForks>
                             <argLine>-Dui-coverage.run-id=${coverage.runId}</argLine>
+                            <systemPropertyVariables>
+                                <allure.results.directory>${project.build.directory}/allure-results</allure.results.directory>
+                            </systemPropertyVariables>
                             <excludes>
                                 <exclude>**/MergedReportCheck.java</exclude>
                                 <exclude>**/OverheadBenchmark.java</exclude>
@@ -53,6 +56,7 @@
                             <systemPropertyVariables>
                                 <ui-coverage.enabled>false</ui-coverage.enabled>
                                 <expected.run-id>${coverage.runId}</expected.run-id>
+                                <allure.results.directory>${project.build.directory}/allure-results-merge</allure.results.directory>
                             </systemPropertyVariables>
                         </configuration>
                     </execution>
@@ -66,6 +70,18 @@
         <dependency>
             <groupId>ru.negorkin</groupId>
             <artifactId>ui-coverage-testng</artifactId>
+            <scope>test</scope>
+        </dependency>
+
+        <!-- Allure: per-test "UI coverage" attachments + run summary -->
+        <dependency>
+            <groupId>ru.negorkin</groupId>
+            <artifactId>ui-coverage-allure</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>io.qameta.allure</groupId>
+            <artifactId>allure-testng</artifactId>
             <scope>test</scope>
         </dependency>
 

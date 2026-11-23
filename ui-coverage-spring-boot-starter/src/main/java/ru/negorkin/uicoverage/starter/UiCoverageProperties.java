@@ -55,6 +55,19 @@ public class UiCoverageProperties {
 
     private Report report = new Report();
 
+    private Allure allure = new Allure();
+
+    /** Allure integration (ui-coverage-allure). */
+    public static class Allure {
+        private boolean perTest = true;
+        private boolean summary = true;
+
+        public boolean isPerTest()           { return perTest; }
+        public void    setPerTest(boolean v)  { this.perTest = v; }
+        public boolean isSummary()           { return summary; }
+        public void    setSummary(boolean v)  { this.summary = v; }
+    }
+
     /** Visual report options. */
     public static class Report {
         /** Page screenshots with element boxes in report.html (one per page template). */
@@ -171,6 +184,8 @@ public class UiCoverageProperties {
     public void   setThresholds(Thresholds v)         { this.thresholds = v; }
     public Inspector getInspector()                   { return inspector; }
     public Report getReport()                         { return report; }
+    public Allure getAllure()                         { return allure; }
+    public void   setAllure(Allure v)                 { this.allure = v; }
     public void   setReport(Report v)                 { this.report = v; }
     public void   setInspector(Inspector v)           { this.inspector = v; }
 
@@ -211,6 +226,9 @@ public class UiCoverageProperties {
         c.report.screenshots         = report.isScreenshots();
         c.report.screenshotMaxHeight = report.getScreenshotMaxHeight();
         c.report.screenshotQuality   = report.getScreenshotQuality();
+
+        c.allure.perTest = allure.isPerTest();
+        c.allure.summary = allure.isSummary();
         return c;
     }
 }

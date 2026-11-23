@@ -28,6 +28,12 @@ public class CoverageThresholdChecker {
      *
      * @return a human-readable verdict string (useful for logging even when not failing)
      */
+    /** Whether the report meets the thresholds (never throws). */
+    public boolean passes(CoverageReport report) {
+        CoverageReport.Summary s = report.getSummary();
+        return s.getPagesCoveragePercent() >= pagesThreshold && s.getInteractionPercent() >= elementsThreshold;
+    }
+
     public String check(CoverageReport report) {
         CoverageReport.Summary s = report.getSummary();
         List<String> breaches = new ArrayList<>();

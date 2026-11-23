@@ -53,6 +53,27 @@ public class MergedReportCheck {
                 PlainCatalogTest.class.getName() + "#coverageWorksWithoutSpring",
                 PlainDemoTest.class.getName() + "#fillsTheOrderForm");
 
+        // Allure: each test result has a "UI coverage" attachment; each fork added the run summary
+        Path allure = Path.of("target", "allure-results");
+        List<JsonNode> results = new ArrayList<>();
+        try (var files = java.nio.file.Files.list(allure)) {
+            for (Path f : files.filter(p -> p.toString().endsWith("-result.json")).toList()) {
+                results.add(new ObjectMapper().readTree(f.toFile()));
+            }
+        }
+        JsonNode catalogResult = results.stream()
+                .filter(r -> r.path("fullName").asText().endsWith("PlainCatalogTest.coverageWorksWithoutSpring"))
+                .findFirst().orElseThrow();
+        JsonNode attachment = null;
+        for (JsonNode a : catalogResult.path("attachments")) {
+            if (a.path("name").asText().equals("UI coverage")) attachment = a;
+        }
+        assertThat(attachment).as("UI coverage attachment on the TestNG result").isNotNull();
+        assertThat(allure.resolve(attachment.path("source").asText())).content().contains("Search button", "/catalog.html");
+        assertThat(results).filteredOn(r -> r.path("name").asText().equals("UI coverage report"))
+                .as("one summary per fork, same history id").hasSize(2)
+                .allSatisfy(r -> assertThat(r.path("historyId").asText()).isEqualTo("ui-coverage-report"));
+
         ElementTestMap map = ElementTestMap.read(OUT.resolve(ElementTestMap.FILE));
         assertThat(map.impacted(List.of("ui-coverage-example-plain/src/test/java/ru/negorkin/uicoverage/example/plain/pages/DemoPage.java")))
                 .containsExactly(PlainDemoTest.class.getName() + "#fillsTheOrderForm");

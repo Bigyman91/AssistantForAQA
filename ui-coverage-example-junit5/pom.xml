@@ -20,6 +20,13 @@
             <scope>test</scope>
         </dependency>
 
+        <!-- without Allure on the classpath: must switch itself off quietly -->
+        <dependency>
+            <groupId>ru.negorkin</groupId>
+            <artifactId>ui-coverage-allure</artifactId>
+            <scope>test</scope>
+        </dependency>
+
         <dependency>
             <groupId>ru.negorkin</groupId>
             <artifactId>ui-coverage-test-fixtures</artifactId>

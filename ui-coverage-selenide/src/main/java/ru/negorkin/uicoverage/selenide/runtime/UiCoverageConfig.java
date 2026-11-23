@@ -53,6 +53,17 @@ public class UiCoverageConfig {
     public Thresholds thresholds = new Thresholds();
     public Inspector inspector = new Inspector();
     public Report report = new Report();
+    public Allure allure = new Allure();
+
+    /** Used when ui-coverage-allure (and Allure 2.x) is on the classpath. */
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public static class Allure {
+        /** Attach "UI coverage" (elements the test touched) to every test result. */
+        @JsonProperty("per-test")
+        public boolean perTest = true;
+        /** Add a "UI coverage report" result with report.html attached when the run finishes. */
+        public boolean summary = true;
+    }
 
     @JsonIgnoreProperties(ignoreUnknown = true)
     public static class Report {

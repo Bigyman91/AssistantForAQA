@@ -15,3 +15,6 @@ target/
 
 # Selenide screenshots / page sources of failed browser tests
 build/
+
+# Allure results written outside target/
+allure-results/

@@ -302,6 +302,30 @@ ui-coverage:
 Регрессия — потеряно покрытие хотя бы одного поля PageObject или снизился взвешенный процент
 взаимодействия. В режиме форков проверку делает `MergeReports`.
 
+### Allure
+
+Добавьте `ui-coverage-allure` рядом с вашим адаптером Allure (`allure-testng`, `allure-junit5`…):
+
+```xml
+<dependency>
+    <groupId>ru.negorkin</groupId>
+    <artifactId>ui-coverage-allure</artifactId>
+    <version>0.1.0-SNAPSHOT</version>
+    <scope>test</scope>
+</dependency>
+```
+
+- у каждого теста — вложение **«UI coverage»**: какие страницы открыл и какие элементы тронул
+  (взаимодействие / проверка, призраки — с готовым селектором);
+- в конце прогона — результат **«UI coverage report»** (сьют «UI coverage») со сводкой и
+  самодостаточным `report.html` во вложении; `failed`, если пороги покрытия не выполнены.
+  При форках каждый форк добавляет такой результат с одним history id — Allure показывает их как
+  повторы одного теста, последний (полный) — основной.
+
+Отключение: `ui-coverage.allure.per-test=false`, `ui-coverage.allure.summary=false`.
+Поддерживается **Allure Java 2.x**. В Allure 3.x изменился API жизненного цикла — модуль это
+распознаёт, пишет предупреждение в лог и отключается, не мешая прогону.
+
 ### Параллельный запуск в нескольких JVM (surefire `forkCount`)
 
 Задайте всем форкам общий `ui-coverage.run-id` — например, время сборки:
@@ -335,6 +359,7 @@ ui-coverage-selenide/             selector-engine.js, слушатели, ска
 ui-coverage-testng/               Интеграция с TestNG (ServiceLoader)
 ui-coverage-junit5/               Интеграция с JUnit 5 (extension)
 ui-coverage-inspector/            Инспектор элементов и генерация PageObject
+ui-coverage-allure/               Интеграция с Allure 2.x (вложения к тестам, сводка прогона)
 ui-coverage-spring-boot-starter/  Spring Boot autoconfiguration и @ConfigurationProperties
 ui-coverage-test-fixtures/        Демо-страницы и локальный HTTP-сервер для примеров
 ui-coverage-example/              Пример: TestNG + Spring
@@ -355,4 +380,4 @@ ui-coverage-example-junit5/       Пример: JUnit 5 без Spring
 - **Элементы, появившиеся после навигации** (модалки, SPA без смены URL) в режиме по умолчанию учитываются, только когда тест их коснулся; с `scan-on: EVERY_ACTION` — сразу после действия, которое их показало.
 - **Накладные расходы:** ~3 мс на команду Selenide (одно обращение к браузеру). На синтетической локальной странице это ~22% времени прогона (`OverheadBenchmark` в `ui-coverage-example-plain`); на реальном приложении, где шаг теста длится сотни миллисекунд, — единицы процентов.
 - **Визуальный отчёт:** скриншот всей страницы — только в Chrome (CDP), в остальных браузерах — видимая область; у коллекции `$$` рамка рисуется вокруг первого элемента (счётчик «тронуто N из M» — в подсказке и таблице); элементы, которых не было на странице при первом открытии (модалки), рамок не получают.
-- **Allure-attachment** — запланирован.
+- **Allure 3.x** пока не поддерживается (см. раздел Allure).
