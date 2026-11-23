@@ -104,6 +104,8 @@ public class UiCoverageProperties {
         private String outputDir = "";
         /** Package of the generated PageObject classes. */
         private String basePackage = "generated.pages";
+        /** Locator style of generated PageObjects: AUTO (CSS, XPath for text/label), CSS or XPATH. */
+        private LocatorStyle locatorStyle = LocatorStyle.AUTO;
         /** CSS for elements to collect; blank → interactive elements (engine default). */
         private String elementSelector = "";
         /** CSS of elements to skip. */
@@ -115,6 +117,8 @@ public class UiCoverageProperties {
         public void    setOutputDir(String v)             { this.outputDir = v; }
         public String  getBasePackage()                   { return basePackage; }
         public void    setBasePackage(String v)           { this.basePackage = v; }
+        public LocatorStyle getLocatorStyle()             { return locatorStyle; }
+        public void    setLocatorStyle(LocatorStyle v)    { this.locatorStyle = v; }
         public String  getElementSelector()               { return elementSelector; }
         public void    setElementSelector(String v)       { this.elementSelector = v; }
         public List<String> getIgnoreSelectors()          { return ignoreSelectors; }
@@ -163,6 +167,8 @@ public class UiCoverageProperties {
     }
 
     public enum ScanMode { NAVIGATION, EVERY_ACTION }
+
+    public enum LocatorStyle { AUTO, CSS, XPATH }
 
     // ── getters / setters ─────────────────────────────────────────────────────
 
@@ -232,6 +238,8 @@ public class UiCoverageProperties {
         c.inspector.enabled         = inspector.isEnabled();
         c.inspector.outputDir       = inspector.getOutputDir();
         c.inspector.basePackage     = inspector.getBasePackage();
+        c.inspector.locatorStyle    = ru.negorkin.uicoverage.selenide.runtime.UiCoverageConfig.LocatorStyle
+                .valueOf(inspector.getLocatorStyle().name());
         c.inspector.elementSelector = inspector.getElementSelector();
         c.inspector.ignoreSelectors = new java.util.ArrayList<>(inspector.getIgnoreSelectors());
 

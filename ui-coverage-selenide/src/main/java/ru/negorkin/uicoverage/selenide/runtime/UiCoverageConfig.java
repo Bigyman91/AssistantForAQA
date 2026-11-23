@@ -22,6 +22,26 @@ public class UiCoverageConfig {
 
     public enum ScanMode { NAVIGATION, EVERY_ACTION }
 
+    /** Locator style of generated PageObjects. */
+    public enum LocatorStyle {
+        /** CSS, XPath where it identifies the element by text/label and CSS is only structural. */
+        AUTO,
+        /** Only {@code $(css)} / {@code $$(css)}; XPath only when there is no CSS locator at all. */
+        CSS,
+        /** Only {@code $x(xpath)} / {@code $$x(xpath)}; Shadow DOM stays {@code shadowCss}. */
+        XPATH;
+
+        @com.fasterxml.jackson.annotation.JsonCreator
+        public static LocatorStyle parse(String value) {
+            if (value == null || value.isBlank()) return AUTO;
+            try {
+                return valueOf(value.trim().toUpperCase(java.util.Locale.ROOT));
+            } catch (IllegalArgumentException e) {
+                throw new IllegalArgumentException("locator-style must be auto, css or xpath, got " + value);
+            }
+        }
+    }
+
     /** Master switch. */
     public boolean enabled = true;
     /** Directory for report.json / report.html / raw snapshots. */
@@ -120,6 +140,9 @@ public class UiCoverageConfig {
         public String outputDir = "";
         @JsonProperty("base-package")
         public String basePackage = "generated.pages";
+        /** Locator style of generated PageObjects: AUTO (default), CSS or XPATH. */
+        @JsonProperty("locator-style")
+        public LocatorStyle locatorStyle = LocatorStyle.AUTO;
         /** Blank → engine default (interactive elements). */
         @JsonProperty("element-selector")
         public String elementSelector = "";

@@ -4,6 +4,7 @@ import ru.negorkin.uicoverage.inspector.InspectedElement;
 import ru.negorkin.uicoverage.inspector.PageInspection;
 import ru.negorkin.uicoverage.selenide.engine.ContainerInfo;
 import ru.negorkin.uicoverage.selenide.engine.Locator;
+import ru.negorkin.uicoverage.selenide.runtime.UiCoverageConfig.LocatorStyle;
 
 import java.time.LocalDate;
 import java.util.*;
@@ -15,12 +16,17 @@ import java.util.regex.Pattern;
  * one {@code @Page} class for the page and one {@code @Fragment} class per modal.
  *
  * <ul>
- *   <li>CSS is preferred; XPath when the stable CSS would only be a class/type/tag but text or a
- *       label identifies the element.</li>
- *   <li>Elements told apart only by an index — {@code (//button[...])[2]} — become one
- *       {@code ElementsCollection}.</li>
+ *   <li>Locator style ({@code ui-coverage.inspector.locator-style}):
+ *     <ul>
+ *       <li>{@code AUTO} — CSS is preferred; XPath when the stable CSS would only be a class/type/tag
+ *           but text or a label identifies the element;</li>
+ *       <li>{@code CSS} — CSS only; XPath just for elements that have no CSS locator;</li>
+ *       <li>{@code XPATH} — XPath only; CSS just for elements that have no XPath locator.</li>
+ *     </ul></li>
+ *   <li>Elements told apart only by an index — {@code (//button[...])[2]} or
+ *       {@code tr:nth-of-type(2) > td > button} — become one {@code ElementsCollection}.</li>
  *   <li>Remaining fragile locators get a {@code TODO} to ask for a {@code data-testid}.</li>
- *   <li>Shadow DOM elements use {@code shadowCss(...)}.</li>
+ *   <li>Shadow DOM elements use {@code shadowCss(...)} in every style: XPath cannot cross a shadow root.</li>
  * </ul>
  */
 public final class PageObjectGenerator {
@@ -33,13 +39,20 @@ public final class PageObjectGenerator {
     }
 
     private static final Pattern INDEXED_XPATH = Pattern.compile("^\\((.+)\\)\\[(\\d+)]$");
+    private static final Pattern NTH_OF_TYPE   = Pattern.compile(":nth-of-type\\(\\d+\\)");
     private static final Set<String> WEAK_CSS = Set.of("class", "type", "tag", "path");
     private static final Set<String> TEXTUAL  = Set.of("text", "label", "value", "aria-label", "placeholder", "title");
 
     private final String packageName;
+    private final LocatorStyle style;
 
     public PageObjectGenerator(String packageName) {
+        this(packageName, LocatorStyle.AUTO);
+    }
+
+    public PageObjectGenerator(String packageName, LocatorStyle style) {
         this.packageName = packageName;
+        this.style = style == null ? LocatorStyle.AUTO : style;
     }
 
     public List<GeneratedFile> generate(PageInspection page) {
@@ -128,7 +141,7 @@ public final class PageObjectGenerator {
         Names.Scope scope = new Names.Scope();
         List<Field> out = new ArrayList<>();
 
-        // elements distinguishable only by index → one collection per base XPath
+        // elements distinguishable only by index → one collection per base locator
         Map<String, List<InspectedElement>> indexed = new LinkedHashMap<>();
         for (InspectedElement e : elements) {
             String base = indexedBase(e);
@@ -141,7 +154,8 @@ public final class PageObjectGenerator {
             if (base != null && indexed.get(base).size() > 1) {
                 if (!emittedCollections.add(base)) continue;
                 String name = scope.unique(plural(fieldName(e)));
-                out.add(new Field("ElementsCollection", name, e.label(), "$$x(" + javaString(base) + ")",
+                String init = (base.startsWith("x:") ? "$$x(" : "$$(") + javaString(base.substring(2)) + ")";
+                out.add(new Field("ElementsCollection", name, e.label(), init,
                         indexed.get(base).size() + " similar elements"));
                 continue;
             }
@@ -159,15 +173,37 @@ public final class PageObjectGenerator {
             return new Field("SelenideElement", name, e.label(), init.toString(),
                     e.css().fragile() ? todo() : null);
         }
-        Locator loc = choose(e);
+        Locator loc = choose(e, style);
         boolean xpath = loc == e.xpath();
         String init = (xpath ? "$x(" : "$(") + javaString(loc.value()) + ")";
-        return new Field("SelenideElement", name, e.label(), init, loc.fragile() ? todo() : null);
+        return new Field("SelenideElement", name, e.label(), init, comment(e, loc));
     }
 
-    /** CSS unless it is fragile, or merely structural while XPath identifies the element by text/label. */
+    /** TODO for a fragile locator; in a strict style, also the stable locator of the other kind, if any. */
+    private String comment(InspectedElement e, Locator chosen) {
+        if (!chosen.fragile()) return null;
+        Locator other = chosen == e.xpath() ? e.css() : e.xpath();
+        if (style != LocatorStyle.AUTO && other != null && !other.fragile()) {
+            return todo() + " (stable " + (other == e.xpath() ? "XPath" : "CSS") + ": " + other.value() + ")";
+        }
+        return todo();
+    }
+
     static Locator choose(InspectedElement e) {
+        return choose(e, LocatorStyle.AUTO);
+    }
+
+    /**
+     * AUTO: CSS unless it is fragile, or merely structural while XPath identifies the element by text/label.
+     * CSS / XPATH: that kind whenever present, fragile or not; the other kind only when it is missing.
+     */
+    static Locator choose(InspectedElement e, LocatorStyle style) {
         Locator css = e.css(), xp = e.xpath();
+        switch (style) {
+            case CSS:   return css != null ? css : xp;
+            case XPATH: return xp != null ? xp : css;
+            default:
+        }
         boolean cssGood = css != null && !css.fragile();
         boolean xpGood  = xp != null && !xp.fragile();
         if (cssGood && xpGood && WEAK_CSS.contains(css.strategy()) && TEXTUAL.contains(xp.strategy())) return xp;
@@ -176,12 +212,20 @@ public final class PageObjectGenerator {
         return xp != null ? xp : css;
     }
 
-    private static String indexedBase(InspectedElement e) {
+    /**
+     * Collection key for an element told apart only by an index: {@code x:<xpath>} for
+     * {@code (<xpath>)[n]}, {@code c:<css>} for a CSS path with {@code :nth-of-type(n)} removed.
+     */
+    private String indexedBase(InspectedElement e) {
         if (e.inShadow()) return null;
-        Locator loc = choose(e);
-        if (loc == null || loc != e.xpath() || !loc.fragile()) return null;
-        Matcher m = INDEXED_XPATH.matcher(loc.value());
-        return m.matches() ? m.group(1) : null;
+        Locator loc = choose(e, style);
+        if (loc == null || !loc.fragile()) return null;
+        if (loc == e.xpath()) {
+            Matcher m = INDEXED_XPATH.matcher(loc.value());
+            return m.matches() ? "x:" + m.group(1) : null;
+        }
+        String stripped = NTH_OF_TYPE.matcher(loc.value()).replaceAll("");
+        return stripped.equals(loc.value()) || stripped.isBlank() ? null : "c:" + stripped;
     }
 
     private static String fieldName(InspectedElement e) {

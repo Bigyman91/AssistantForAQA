@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.SerializationFeature;
 import ru.negorkin.uicoverage.inspector.InspectedElement;
 import ru.negorkin.uicoverage.inspector.PageInspection;
 import ru.negorkin.uicoverage.inspector.codegen.PageObjectGenerator;
+import ru.negorkin.uicoverage.selenide.runtime.UiCoverageConfig.LocatorStyle;
 import ru.negorkin.uicoverage.selenide.engine.Locator;
 
 import java.io.IOException;
@@ -25,10 +26,16 @@ import java.util.*;
 public class InspectionWriter {
 
     private final String basePackage;
+    private final LocatorStyle locatorStyle;
     private final ObjectMapper json = new ObjectMapper().enable(SerializationFeature.INDENT_OUTPUT);
 
     public InspectionWriter(String basePackage) {
+        this(basePackage, LocatorStyle.AUTO);
+    }
+
+    public InspectionWriter(String basePackage, LocatorStyle locatorStyle) {
         this.basePackage = basePackage;
+        this.locatorStyle = locatorStyle;
     }
 
     public void write(List<PageInspection> pages, Path outDir) throws IOException {
@@ -36,7 +43,7 @@ public class InspectionWriter {
         writeJson(pages, outDir.resolve("elements.json"));
         Files.writeString(outDir.resolve("elements.md"), markdown(pages), StandardCharsets.UTF_8);
 
-        PageObjectGenerator generator = new PageObjectGenerator(basePackage);
+        PageObjectGenerator generator = new PageObjectGenerator(basePackage, locatorStyle);
         Path sources = outDir.resolve("pageobjects");
         for (PageInspection page : pages) {
             for (PageObjectGenerator.GeneratedFile f : generator.generate(page)) {

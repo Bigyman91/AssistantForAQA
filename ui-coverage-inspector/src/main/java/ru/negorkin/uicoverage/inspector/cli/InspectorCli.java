@@ -6,6 +6,7 @@ import com.codeborne.selenide.WebDriverRunner;
 import ru.negorkin.uicoverage.inspector.PageInspection;
 import ru.negorkin.uicoverage.inspector.UiInspector;
 import ru.negorkin.uicoverage.inspector.codegen.Names;
+import ru.negorkin.uicoverage.selenide.runtime.UiCoverageConfig.LocatorStyle;
 
 import java.io.PrintStream;
 import java.nio.file.Path;
@@ -36,6 +37,7 @@ public final class InspectorCli {
               --do <step>          click:<css> | type:<css>=<text> | open:<url> | wait:<ms> | capture  (repeatable)
               --out <dir>          output directory (default target/ui-inspector/cli)
               --package <pkg>      package of generated PageObjects (default generated.pages)
+              --locator-style <s>  auto | css | xpath — locators in generated PageObjects (default auto)
               --name <Class>       class name for the first page's PageObject
               --browser <name>     Selenide browser (default chrome)
               --headed             show the browser (default headless)
@@ -74,7 +76,7 @@ public final class InspectorCli {
                 out.println("[inspector] " + step);
                 execute(step, inspector);
             }
-            inspector.write(o.out, o.basePackage);
+            inspector.write(o.out, o.basePackage, o.locatorStyle);
             for (PageInspection page : inspector.pages()) {
                 out.printf("[inspector] %s: %d elements, %d modals%n",
                         page.pageKey().getTemplate(), page.elements().size(), page.modals().size());
@@ -119,14 +121,15 @@ public final class InspectorCli {
 
     // ── arguments ─────────────────────────────────────────────────────────────
 
-    record Options(String url, List<String> steps, Path out, String basePackage, String name,
-                   String browser, boolean headed, long waitMs) {
+    record Options(String url, List<String> steps, Path out, String basePackage, LocatorStyle locatorStyle,
+                   String name, String browser, boolean headed, long waitMs) {
 
         static Options parse(String[] args) {
             String url = null, basePackage = "generated.pages", name = null, browser = "chrome";
             Path out = Path.of("target", "ui-inspector", "cli");
             boolean headed = false;
             long waitMs = 0;
+            LocatorStyle locatorStyle = LocatorStyle.AUTO;
             List<String> steps = new ArrayList<>();
             for (int i = 0; i < args.length; i++) {
                 String a = args[i];
@@ -135,6 +138,7 @@ public final class InspectorCli {
                     case "--do" -> steps.add(value(args, ++i, a));
                     case "--out" -> out = Path.of(value(args, ++i, a));
                     case "--package" -> basePackage = value(args, ++i, a);
+                    case "--locator-style" -> locatorStyle = LocatorStyle.parse(value(args, ++i, a));
                     case "--name" -> name = Names.withSuffix(Names.pascal(value(args, ++i, a)), "Page");
                     case "--browser" -> browser = value(args, ++i, a);
                     case "--headed" -> headed = true;
@@ -143,7 +147,7 @@ public final class InspectorCli {
                 }
             }
             if (url == null) throw new IllegalArgumentException("--url is required");
-            return new Options(url, steps, out, basePackage, name, browser, headed, waitMs);
+            return new Options(url, steps, out, basePackage, locatorStyle, name, browser, headed, waitMs);
         }
 
         private static String value(String[] args, int i, String option) {

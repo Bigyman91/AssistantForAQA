@@ -195,6 +195,7 @@ public class HeaderComponent {
 | `ui-coverage.inspector.enabled` | `false` | Пассивный инспектор (см. ниже) |
 | `ui-coverage.inspector.output-dir` | `<output-dir>/inspector` | Куда писать результат инспектора |
 | `ui-coverage.inspector.base-package` | `generated.pages` | Пакет сгенерированных PageObject |
+| `ui-coverage.inspector.locator-style` | `AUTO` | Стиль локаторов в PageObject: `AUTO`, `CSS` или `XPATH` (см. ниже) |
 | `ui-coverage.inspector.ignore-selectors` | `[]` | CSS элементов, которые инспектор пропускает |
 
 ---
@@ -220,7 +221,7 @@ UiInspector.dump("orders");   // → target/ui-inspector/orders/
 ```
 java -jar ui-coverage-inspector-0.1.0-SNAPSHOT-cli.jar --url https://app.example.com/login \
      --do "type:#login=admin" --do "type:#password=secret" --do "click:button[type=submit]" \
-     --do "click:#open-filters" --out ./inspector --package my.pages
+     --do "click:#open-filters" --out ./inspector --package my.pages --locator-style css
 ```
 
 Шаги `--do` выполняются по порядку: `click:<css>`, `type:<css>=<text>`, `open:<url>`, `wait:<ms>`,
@@ -253,6 +254,23 @@ public class OrdersPage {
     @UiElement(name = "Оценить")
     public final SelenideElement otsenitButton = $(shadowCss("button", "#rating"));
 }
+```
+
+Стиль локаторов задаётся в том же конфиге, что и остальные настройки (`ui-coverage.yml`,
+`application.yml`, `-Dui-coverage.inspector.locator-style=...`), в CLI — `--locator-style`:
+
+| Значение | Что генерируется |
+|---|---|
+| `AUTO` | CSS; XPath — если CSS только структурный (класс/тег), а XPath находит элемент по тексту или `label` (пример выше) |
+| `CSS` | Только `$()` / `$$()`. Хрупкий CSS получает `TODO` с подсказкой стабильного XPath; XPath — лишь когда CSS-локатора нет вовсе |
+| `XPATH` | Только `$x()` / `$$x()`. Элементы в Shadow DOM остаются `shadowCss(...)`: XPath не проходит через shadow root |
+
+```yaml
+ui-coverage:
+  inspector:
+    enabled: true
+    base-package: ru.myproject.pages
+    locator-style: css
 ```
 
 Если для страницы уже есть PageObject, в `elements.md` появляется раздел «Сравнение с PageObject»:

@@ -13,6 +13,7 @@ import ru.negorkin.uicoverage.selenide.engine.ElementInfo;
 import ru.negorkin.uicoverage.selenide.engine.ScanOptions;
 import ru.negorkin.uicoverage.selenide.engine.ScanResult;
 import ru.negorkin.uicoverage.selenide.engine.SelectorEngine;
+import ru.negorkin.uicoverage.selenide.runtime.UiCoverageConfig.LocatorStyle;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -147,7 +148,12 @@ public class UiInspector {
     }
 
     public void write(Path outDir, String basePackage) throws IOException {
-        new InspectionWriter(basePackage).write(pages(), outDir);
+        write(outDir, basePackage, LocatorStyle.AUTO);
+    }
+
+    /** Writes elements.json / elements.md and PageObject drafts with locators in {@code style}. */
+    public void write(Path outDir, String basePackage, LocatorStyle style) throws IOException {
+        new InspectionWriter(basePackage, style).write(pages(), outDir);
     }
 
     private PageInspection page(PageKey key) {
