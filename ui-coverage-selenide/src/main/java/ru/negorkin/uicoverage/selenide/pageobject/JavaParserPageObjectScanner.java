@@ -4,6 +4,8 @@ import com.github.javaparser.StaticJavaParser;
 import com.github.javaparser.ast.CompilationUnit;
 import com.github.javaparser.ast.body.ClassOrInterfaceDeclaration;
 import com.github.javaparser.ast.body.FieldDeclaration;
+import com.github.javaparser.ast.body.MethodDeclaration;
+import com.github.javaparser.ast.nodeTypes.NodeWithAnnotations;
 import com.github.javaparser.ast.body.VariableDeclarator;
 import com.github.javaparser.ast.expr.*;
 import com.github.javaparser.ast.type.ClassOrInterfaceType;
@@ -187,7 +189,7 @@ public class JavaParserPageObjectScanner {
             return 0;
         }
 
-        return processClassWithKey(cls, cu, sourceFile, pageKey, depth);
+        return processClassWithKey(cls, cu, sourceFile, pageKey, depth, members(cls, cu));
     }
 
     /**
@@ -198,14 +200,19 @@ public class JavaParserPageObjectScanner {
                                     CompilationUnit cu,
                                     Path sourceFile,
                                     PageKey pageKey,
-                                    int depth) {
+                                    int depth,
+                                    SelenideLocatorParser.Members members) {
         if (depth > maxInheritanceDepth) return 0;
 
         int count = 0;
 
         // process fields declared in this class
         for (FieldDeclaration field : cls.getFields()) {
-            count += processField(field, pageKey, cls.getNameAsString(), sourceFile);
+            count += processField(field, pageKey, cls.getNameAsString(), sourceFile, members);
+        }
+        // and methods returning an element: orderRow(String id) { return orders.$x(String.format(...)); }
+        for (MethodDeclaration method : cls.getMethods()) {
+            count += processMethod(method, pageKey, cls.getNameAsString(), sourceFile, members);
         }
 
         // follow superclass if present and followInheritance is on
@@ -227,7 +234,7 @@ public class JavaParserPageObjectScanner {
                             : superCu.findAll(ClassOrInterfaceDeclaration.class)) {
                         if (superCls.getNameAsString().equals(superName)) {
                             // pass inherited pageKey — superclass may not have @Page
-                            count += processClassWithKey(superCls, superCu, superFile, pageKey, depth + 1);
+                            count += processClassWithKey(superCls, superCu, superFile, pageKey, depth + 1, members);
                             break;
                         }
                     }
@@ -242,7 +249,8 @@ public class JavaParserPageObjectScanner {
     private int processField(FieldDeclaration field,
                               PageKey pageKey,
                               String className,
-                              Path sourceFile) {
+                              Path sourceFile,
+                              SelenideLocatorParser.Members members) {
         // check @UiElement(ignore=true)
         if (hasIgnore(field)) return 0;
 
@@ -255,20 +263,100 @@ public class JavaParserPageObjectScanner {
         for (VariableDeclarator var : field.getVariables()) {
             String fieldName = var.getNameAsString();
             PoLocator locator = var.getInitializer()
-                    .flatMap(SelenideLocatorParser::parse)
+                    .flatMap(init -> SelenideLocatorParser.parse(init, members))
                     .or(() -> SelenideLocatorParser.fromFindBy(findByAttributes(field), collection))
                     .orElse(null);
             String at = sourceFile == null ? null
                     : displayPath(sourceFile) + ":" + var.getBegin().map(p -> p.line).orElse(0);
             count += register(pageKey, className, fieldName, resolveDisplayName(field, fieldName), locator, at,
-                    expectedStates(field));
+                    expectedStates(field), suggestedTestId(field));
         }
         return count;
+    }
+
+    /**
+     * A method returning {@code SelenideElement} / {@code ElementsCollection} with a single {@code return}:
+     * an element addressed by a parameter, {@code orderRow(String id)}. Its locator matches the element for
+     * any parameter value, so the method counts as covered whichever record a test used.
+     */
+    private int processMethod(MethodDeclaration method,
+                              PageKey pageKey,
+                              String className,
+                              Path sourceFile,
+                              SelenideLocatorParser.Members members) {
+        if (method.isStatic() || hasIgnore(method)) return 0;
+        if (!SELENIDE_ELEMENT_TYPES.contains(method.getType().asString())) return 0;
+        Optional<Expression> returned = returnedExpression(method);
+        if (returned.isEmpty()) return 0;
+        String name = method.getNameAsString();
+        PoLocator locator = SelenideLocatorParser.parse(returned.get(), members).orElse(null);
+        if (locator == null) return 0;          // not a locator we understand: not an element of the page
+        String at = sourceFile == null ? null
+                : displayPath(sourceFile) + ":" + method.getBegin().map(p -> p.line).orElse(0);
+        return register(pageKey, className, name, resolveDisplayName(method, name), locator, at,
+                expectedStates(method), suggestedTestId(method));
+    }
+
+    /** {@code return <expr>;} as the only statement of the body. */
+    private static Optional<Expression> returnedExpression(MethodDeclaration method) {
+        return method.getBody()
+                .filter(b -> b.getStatements().size() == 1)
+                .map(b -> b.getStatement(0))
+                .filter(st -> st instanceof com.github.javaparser.ast.stmt.ReturnStmt)
+                .flatMap(st -> ((com.github.javaparser.ast.stmt.ReturnStmt) st).getExpression());
+    }
+
+    /**
+     * Fields and element-returning methods of {@code cls} and its superclasses (with sources) — what a
+     * locator can refer to: {@code filters.$x(...)}, {@code orderRow(id).$x(...)}, String constants.
+     */
+    private SelenideLocatorParser.Members members(ClassOrInterfaceDeclaration cls, CompilationUnit cu) {
+        Map<String, Expression> fields = new HashMap<>();
+        Map<String, Expression> methods = new HashMap<>();
+        collectMembers(cls, cu, fields, methods, 0);
+        return new SelenideLocatorParser.Members() {
+            @Override public Optional<Expression> field(String name)  { return Optional.ofNullable(fields.get(name)); }
+            @Override public Optional<Expression> method(String name) { return Optional.ofNullable(methods.get(name)); }
+        };
+    }
+
+    private void collectMembers(ClassOrInterfaceDeclaration cls, CompilationUnit cu,
+                                Map<String, Expression> fields, Map<String, Expression> methods, int depth) {
+        if (depth > maxInheritanceDepth) return;
+        for (FieldDeclaration f : cls.getFields()) {
+            for (VariableDeclarator v : f.getVariables()) {
+                v.getInitializer().ifPresent(init -> fields.putIfAbsent(v.getNameAsString(), init));
+            }
+        }
+        for (MethodDeclaration m : cls.getMethods()) {
+            returnedExpression(m).ifPresent(e -> methods.putIfAbsent(m.getNameAsString(), e));
+        }
+        if (cls.getExtendedTypes().isEmpty()) return;
+        String superName = cls.getExtendedTypes().get(0).getNameAsString();
+        Path superFile = findClassFile(resolveQualifiedName(superName, cu));
+        if (superFile == null) superFile = findClassFile(superName);
+        if (superFile == null) return;
+        try {
+            CompilationUnit superCu = StaticJavaParser.parse(superFile);
+            for (ClassOrInterfaceDeclaration superCls : superCu.findAll(ClassOrInterfaceDeclaration.class)) {
+                if (superCls.getNameAsString().equals(superName)) {
+                    collectMembers(superCls, superCu, fields, methods, depth + 1);
+                    return;
+                }
+            }
+        } catch (IOException e) {
+            LOG.debug("[UiCoverage] Cannot parse superclass " + superName + ": " + e.getMessage());
+        }
     }
 
     /** Add one field to the inventory and the registry. */
     private int register(PageKey pageKey, String className, String fieldName, String displayName,
                          PoLocator locator, String declaredAt, List<String> expectedStates) {
+        return register(pageKey, className, fieldName, displayName, locator, declaredAt, expectedStates, null);
+    }
+
+    private int register(PageKey pageKey, String className, String fieldName, String displayName,
+                         PoLocator locator, String declaredAt, List<String> expectedStates, String suggestedTestId) {
         String declaredIn = className + "#" + fieldName;
         Selector   selector = locator != null ? locator.toSelector() : Selector.ofFieldName(fieldName);
         ElementKey key      = new ElementKey(pageKey, selector);
@@ -279,6 +367,7 @@ public class JavaParserPageObjectScanner {
                 .locator(locator)
                 .declaredAt(declaredAt)
                 .expectedStates(expectedStates)
+                .suggestedTestId(suggestedTestId)
                 .build(), Origin.PAGE_OBJECT);
         registry.register(new PageObjectElement(key, locator, declaredIn, displayName));
         if (locator == null) {
@@ -432,7 +521,7 @@ public class JavaParserPageObjectScanner {
     // ── display name ─────────────────────────────────────────────────────────
 
     /** {@code @UiElement(states = {"disabled", "enabled"})} or {@code states = "disabled"}. */
-    private static List<String> expectedStates(FieldDeclaration field) {
+    private static List<String> expectedStates(NodeWithAnnotations<?> field) {
         for (var ann : field.getAnnotations()) {
             if (!ann.getNameAsString().equals("UiElement") || !(ann instanceof NormalAnnotationExpr n)) continue;
             for (var pair : n.getPairs()) {
@@ -448,7 +537,17 @@ public class JavaParserPageObjectScanner {
         return List.of();
     }
 
-    private String resolveDisplayName(FieldDeclaration field, String fieldName) {
+    private static String suggestedTestId(NodeWithAnnotations<?> node) {
+        for (var ann : node.getAnnotations()) {
+            if (ann.getNameAsString().equals("UiElement")) {
+                String v = extractAnnotationStringValue(ann, "suggestedTestId");
+                if (v != null && !v.isBlank()) return v;
+            }
+        }
+        return null;
+    }
+
+    private String resolveDisplayName(NodeWithAnnotations<?> field, String fieldName) {
         // @UiElement(name="...")
         for (var ann : field.getAnnotations()) {
             if (ann.getNameAsString().equals("UiElement")) {
@@ -464,7 +563,7 @@ public class JavaParserPageObjectScanner {
         return fieldName;
     }
 
-    private boolean hasIgnore(FieldDeclaration field) {
+    private boolean hasIgnore(NodeWithAnnotations<?> field) {
         for (var ann : field.getAnnotations()) {
             if (ann.getNameAsString().equals("UiElement")) {
                 if (ann instanceof SingleMemberAnnotationExpr s) {

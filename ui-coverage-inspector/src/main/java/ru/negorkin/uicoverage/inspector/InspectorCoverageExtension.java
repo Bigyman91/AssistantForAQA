@@ -25,6 +25,6 @@ public class InspectorCoverageExtension implements UiCoverageExtension {
         coverage.addWebDriverListener(new InspectorWebDriverListener(inspector));
         coverage.addRunFinishedListener(
                 new InspectorRunListener(inspector, Path.of(cfg.inspectorOutputDir()), cfg.inspector.basePackage,
-                        cfg.inspector.locatorStyle));
+                        cfg.inspector.locatorStyle, cfg.runId));
     }
 }

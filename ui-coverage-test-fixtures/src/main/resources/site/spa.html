@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="UTF-8"><title>SPA</title></head>
+<body>
+<!-- A tiny client-side router: one document, routes switched with history.pushState.
+     Like Angular / React Router, the URL changes first, then the route is rendered. -->
+<nav>
+  <a href="/spa.html" id="nav-home" data-route="/spa.html">Home</a>
+  <a href="/spa.html/register" id="nav-register" data-route="/spa.html/register">Register</a>
+</nav>
+<main id="outlet"></main>
+<script>
+  var routes = {
+    '/spa.html':
+      '<h1>Home</h1><button type="button" id="feed">Global feed</button>',
+    '/spa.html/register':
+      '<h1>Sign up</h1><form>' +
+      '<input name="username" placeholder="Username"/>' +
+      '<input name="email" placeholder="Email"/>' +
+      '<button type="button" id="sign-up">Sign up</button></form>'
+  };
+  function render() {
+    document.getElementById('outlet').innerHTML = routes[location.pathname] || '<h1>Not found</h1>';
+  }
+  function go(path) {
+    history.pushState({}, '', path);
+    render();
+  }
+  document.querySelector('nav').addEventListener('click', function (e) {
+    var a = e.target.closest('a[data-route]');
+    if (!a) return;
+    e.preventDefault();
+    go(a.getAttribute('data-route'));
+  });
+  window.addEventListener('popstate', render);
+  render();
+</script>
+</body>
+</html>

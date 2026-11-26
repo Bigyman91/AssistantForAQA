@@ -15,7 +15,7 @@ import java.lang.annotation.*;
  * }</pre>
  */
 @Retention(RetentionPolicy.RUNTIME)
-@Target(ElementType.FIELD)
+@Target({ElementType.FIELD, ElementType.METHOD})
 @Documented
 public @interface UiElement {
     /** Human-readable display name shown in the report. Defaults to field name when blank. */
@@ -28,4 +28,10 @@ public @interface UiElement {
      * empty, filled, invalid, hidden}.
      */
     String[] states() default {};
+    /**
+     * The element has no stable locator and no parent block to anchor it: the data-testid the developers are
+     * asked to add (filled in by the inspector). Listed in the report as a data-testid candidate until the
+     * locator uses it.
+     */
+    String suggestedTestId() default "";
 }

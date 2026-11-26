@@ -20,6 +20,7 @@ public final class DiscoveredElement {
     private final String declaredAt;
     /** {@code @UiElement(states = ...)}. */
     private final java.util.List<String> expectedStates;
+    private final String suggestedTestId;
 
     private DiscoveredElement(Builder b) {
         this.pageKey            = b.pageKey;
@@ -31,6 +32,7 @@ public final class DiscoveredElement {
         this.locator            = b.locator;
         this.declaredAt         = b.declaredAt;
         this.expectedStates     = b.expectedStates;
+        this.suggestedTestId    = b.suggestedTestId;
     }
 
     public PageKey  getPageKey()            { return pageKey; }
@@ -42,6 +44,8 @@ public final class DiscoveredElement {
     public PoLocator getLocator()           { return locator; }
     public String   getDeclaredAt()         { return declaredAt; }
     public java.util.List<String> getExpectedStates() { return expectedStates; }
+    /** {@code @UiElement(suggestedTestId)}: the data-testid developers are asked to add; null if none. */
+    public String getSuggestedTestId() { return suggestedTestId; }
 
     public ElementKey toElementKey() {
         return new ElementKey(pageKey, selector);
@@ -63,6 +67,7 @@ public final class DiscoveredElement {
         private PoLocator locator         = null;
         private String declaredAt         = null;
         private java.util.List<String> expectedStates = java.util.List.of();
+        private String suggestedTestId;
 
         private Builder(PageKey pageKey, Selector selector, Origin origin) {
             this.pageKey   = pageKey;
@@ -75,6 +80,7 @@ public final class DiscoveredElement {
         public Builder selectorResolution(String v) { this.selectorResolution = v; return this; }
         public Builder locator(PoLocator v)         { this.locator = v; return this; }
         public Builder declaredAt(String v)         { this.declaredAt = v; return this; }
+        public Builder suggestedTestId(String v) { this.suggestedTestId = v == null || v.isBlank() ? null : v; return this; }
         public Builder expectedStates(java.util.List<String> v) { this.expectedStates = v == null ? java.util.List.of() : java.util.List.copyOf(v); return this; }
 
         public DiscoveredElement build() {

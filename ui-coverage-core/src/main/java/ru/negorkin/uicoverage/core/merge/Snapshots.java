@@ -85,7 +85,7 @@ public final class Snapshots {
                 e.getSuggestedCss(), e.getSuggestedXpath(),
                 e.getRect(), e.getCollectionSize(), e.isCollection() ? e.getTouchedItems() : 0,
                 e.getObservedStates().entrySet().stream().collect(Collectors.toMap(Map.Entry::getKey, x -> x.getValue().name())),
-                e.getExpectedStates());
+                e.getExpectedStates(), e.getSuggestedTestId());
     }
 
     // ── files ────────────────────────────────────────────────────────────────
@@ -169,6 +169,7 @@ public final class Snapshots {
         if (e.rect() != null && entry.getRect() == null) entry.setRect(e.rect());
         entry.updateCollectionSize(e.collectionSize());
         entry.setExpectedStates(e.expectedStates());
+        entry.setSuggestedTestId(e.suggestedTestId());
         e.observedStates().forEach((state, level) -> entry.recordStates(List.of(state), InteractionType.valueOf(level)));
         entry.addTouchedItems(e.touchedItems());
         if (e.suggestedCss() != null || e.suggestedXpath() != null) {

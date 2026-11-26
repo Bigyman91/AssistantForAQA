@@ -4,8 +4,10 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
 import ru.negorkin.uicoverage.inspector.InspectedElement;
 import ru.negorkin.uicoverage.inspector.PageInspection;
+import ru.negorkin.uicoverage.inspector.codegen.Names;
 import ru.negorkin.uicoverage.inspector.codegen.PageObjectGenerator;
 import ru.negorkin.uicoverage.selenide.runtime.UiCoverageConfig.LocatorStyle;
+import ru.negorkin.uicoverage.selenide.engine.ElementStructure;
 import ru.negorkin.uicoverage.selenide.engine.Locator;
 
 import java.io.IOException;
@@ -45,12 +47,32 @@ public class InspectionWriter {
 
         PageObjectGenerator generator = new PageObjectGenerator(basePackage, locatorStyle);
         Path sources = outDir.resolve("pageobjects");
+        removePreviouslyGenerated(sources);
+        // one package: page and modal class names must not clash across pages (/editor vs /editor/{slug})
+        Map<PageInspection, String> classNames = PageObjectGenerator.pageClassNames(pages);
+        Names.Scope used = new Names.Scope(classNames.values().toArray(String[]::new));
+        List<String> written = new ArrayList<>();
         for (PageInspection page : pages) {
-            for (PageObjectGenerator.GeneratedFile f : generator.generate(page)) {
+            for (PageObjectGenerator.GeneratedFile f : generator.generate(page, classNames.get(page), used)) {
                 Path file = sources.resolve(f.relativePath());
                 Files.createDirectories(file.getParent());
                 Files.writeString(file, f.source(), StandardCharsets.UTF_8);
+                written.add(f.relativePath());
             }
+        }
+        Files.createDirectories(sources);
+        Files.write(sources.resolve(MANIFEST), written, StandardCharsets.UTF_8);
+    }
+
+    /** Files listed by the last write: drafts of pages that are gone or renamed must not linger. */
+    static final String MANIFEST = ".generated";
+
+    private static void removePreviouslyGenerated(Path sources) throws IOException {
+        Path manifest = sources.resolve(MANIFEST);
+        if (!Files.exists(manifest)) return;
+        for (String rel : Files.readAllLines(manifest, StandardCharsets.UTF_8)) {
+            if (rel.isBlank() || rel.contains("..")) continue;
+            Files.deleteIfExists(sources.resolve(rel));
         }
     }
 
@@ -85,6 +107,7 @@ public class InspectionWriter {
         m.put("visible", e.visible());
         m.put("source", e.source());
         m.put("coveredBy", e.coveredBy());
+        if (e.structure() != null) m.put("structure", e.structure());
         m.put("attributes", e.attributes());
         return m;
     }
@@ -108,11 +131,23 @@ public class InspectionWriter {
                 for (InspectedElement e : group.getValue()) {
                     sb.append("| ").append(cell(e.label()))
                       .append(" | ").append(cssCell(e))
-                      .append(" | ").append(code(e.xpath()))
+                      .append(" | ").append(e.structure() != null && (e.structure().inRecord() || e.structure().inBlock())
+                              ? "`" + cell(structured(e.structure())) + "`" : code(e.xpath()))
                       .append(" | ").append(stability(e))
                       .append(" | ").append(e.visible() ? "да" : "нет")
                       .append(" | ").append(e.coveredBy().isEmpty() ? "—" : cell(String.join(", ", e.coveredBy())))
                       .append(" |\n");
+                }
+                sb.append("\n");
+            }
+
+            List<InspectedElement> needTestId = p.elements().stream()
+                    .filter(e -> e.structure() != null && e.structure().needsTestId()).toList();
+            if (!needTestId.isEmpty()) {
+                sb.append("### Кандидаты на data-testid\n\n")
+                  .append("Нет ни уникального локатора, ни родительского блока — в PageObject пока хрупкий локатор:\n\n");
+                for (InspectedElement e : needTestId) {
+                    sb.append("- ").append(cell(e.label())).append(" — ").append(code(e.xpath())).append("\n");
                 }
                 sb.append("\n");
             }
@@ -131,6 +166,19 @@ public class InspectionWriter {
             }
         }
         return sb.toString();
+    }
+
+    /** {@code block >> record(id) >> inner} / {@code block >> inner}, as the generated PageObject builds it. */
+    private static String structured(ElementStructure st) {
+        StringBuilder out = new StringBuilder();
+        if (st.block() != null) out.append(st.block().xpath()).append(" >> ");
+        if (st.inRecord()) {
+            out.append(st.block() != null ? ".//" : "//").append(st.row().replace("%s", "{id}"));
+            if (!".".equals(st.inner().xpath())) out.append(" >> ").append(st.inner().xpath());
+        } else {
+            out.append(st.inner().xpath());
+        }
+        return out.toString();
     }
 
     private static String containerTitle(InspectedElement e) {

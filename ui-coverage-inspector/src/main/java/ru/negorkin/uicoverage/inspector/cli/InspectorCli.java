@@ -26,8 +26,10 @@ import static com.codeborne.selenide.Selenide.$;
  *
  * Steps ({@code --do}, in order, after the first capture): {@code click:<css>}, {@code type:<css>=<text>},
  * {@code open:<url>}, {@code wait:<ms>}, {@code capture}. Elements appearing after each step (modals,
- * menus) are collected; a step that changes the URL captures the new page.
- * Exit codes: 0 — ok, 1 — failure while inspecting, 2 — bad arguments.
+ * menus) are collected; a step that changes the URL captures the new page. In {@code type:} the text starts
+ * after the first {@code =} outside {@code [...]}, {@code (...)} and quotes: {@code type:input[name=email]=a@b.c}.
+ * If a step fails, what was collected up to it is still written.
+ * Exit codes: 0 — ok, 1 — failure while inspecting (partial output written), 2 — bad arguments.
  */
 public final class InspectorCli {
 
@@ -68,27 +70,74 @@ public final class InspectorCli {
         Configuration.browser = o.browser;
         Configuration.headless = !o.headed;
         UiInspector inspector = UiInspector.standalone();
+        String current = "open " + o.url;
         try {
             Selenide.open(o.url);
             pause(o.waitMs);
             inspector.capture(WebDriverRunner.getWebDriver(), o.name);
-            for (String step : o.steps) {
+            for (int i = 0; i < o.steps.size(); i++) {
+                String step = o.steps.get(i);
+                current = "step " + (i + 1) + " of " + o.steps.size() + " (" + step + ")";
                 out.println("[inspector] " + step);
                 execute(step, inspector);
             }
-            inspector.write(o.out, o.basePackage, o.locatorStyle);
-            for (PageInspection page : inspector.pages()) {
-                out.printf("[inspector] %s: %d elements, %d modals%n",
-                        page.pageKey().getTemplate(), page.elements().size(), page.modals().size());
-            }
-            out.println("[inspector] written to " + o.out.toAbsolutePath());
-            return 0;
+            return written(inspector, o, out, err) ? 0 : 1;
         } catch (Exception | AssertionError e) {   // Selenide's ElementNotFound is an AssertionError
-            err.println("[inspector] failed: " + e.getMessage());
+            err.println("[inspector] failed at " + current + ": " + e.getMessage());
+            // an exploration tool: keep what was collected before the failing step
+            if (!inspector.pages().isEmpty()) {
+                written(inspector, o, out, err);
+                out.println("[inspector] partial result: stopped at " + current);
+            }
             return 1;
         } finally {
             Selenide.closeWebDriver();
         }
+    }
+
+    private static boolean written(UiInspector inspector, Options o, PrintStream out, PrintStream err) {
+        try {
+            inspector.write(o.out, o.basePackage, o.locatorStyle);
+        } catch (Exception e) {
+            err.println("[inspector] could not write " + o.out.toAbsolutePath() + ": " + e);
+            return false;
+        }
+        for (PageInspection page : inspector.pages()) {
+            out.printf("[inspector] %s: %d elements, %d modals%n",
+                    page.pageKey().getTemplate(), page.elements().size(), page.modals().size());
+        }
+        out.println("[inspector] written to " + o.out.toAbsolutePath());
+        return true;
+    }
+
+    /**
+     * Index of the {@code =} that ends the selector in {@code type:<css>=<text>}: the first one outside
+     * brackets, parentheses and quotes ({@code input[name=email]=a@b.c} → 16), -1 if there is none.
+     */
+    static int selectorEnd(String arg) {
+        int brackets = 0, parens = 0;
+        char quote = 0;
+        for (int i = 0; i < arg.length(); i++) {
+            char c = arg.charAt(i);
+            if (quote != 0) {
+                if (c == '\\') i++;
+                else if (c == quote) quote = 0;
+                continue;
+            }
+            switch (c) {
+                case '"', '\'' -> quote = c;
+                case '\\' -> i++;
+                case '[' -> brackets++;
+                case ']' -> brackets = Math.max(0, brackets - 1);
+                case '(' -> parens++;
+                case ')' -> parens = Math.max(0, parens - 1);
+                case '=' -> {
+                    if (brackets == 0 && parens == 0) return i;
+                }
+                default -> { }
+            }
+        }
+        return -1;
     }
 
     private static void execute(String step, UiInspector inspector) {
@@ -98,8 +147,8 @@ public final class InspectorCli {
         switch (verb) {
             case "click" -> $(arg).click();
             case "type" -> {
-                int eq = arg.indexOf('=');
-                if (eq < 0) throw new IllegalArgumentException("type:<css>=<text> expected, got " + step);
+                int eq = selectorEnd(arg);
+                if (eq <= 0) throw new IllegalArgumentException("type:<css>=<text> expected, got " + step);
                 $(arg.substring(0, eq)).setValue(arg.substring(eq + 1));
             }
             case "open" -> Selenide.open(arg);

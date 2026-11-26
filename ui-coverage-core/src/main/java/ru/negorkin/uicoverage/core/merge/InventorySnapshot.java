@@ -79,7 +79,8 @@ public record InventorySnapshot(String runId,
                         int collectionSize,
                         int touchedItems,
                         java.util.Map<String, String> observedStates,
-                        List<String> expectedStates) {
+                        List<String> expectedStates,
+                        String suggestedTestId) {
         public Entry {
             tests = tests == null ? java.util.Map.of() : java.util.Map.copyOf(tests);
             observedStates = observedStates == null ? java.util.Map.of() : java.util.Map.copyOf(observedStates);

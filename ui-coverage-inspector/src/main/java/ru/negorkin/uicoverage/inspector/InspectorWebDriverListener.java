@@ -24,6 +24,33 @@ public class InspectorWebDriverListener implements WebDriverListener {
         this.inspector = inspector;
     }
 
+    // Before leaving the document: what appeared since the last command (an SPA route the test only asserted
+    // on, never clicked in) would be lost with the old document's observer queue.
+    @Override
+    public void beforeGet(WebDriver driver, String url) {
+        safely(inspector::drain, driver);
+    }
+
+    @Override
+    public void beforeTo(WebDriver.Navigation navigation, String url) {
+        withDriver(inspector::drain);
+    }
+
+    @Override
+    public void beforeBack(WebDriver.Navigation navigation) {
+        withDriver(inspector::drain);
+    }
+
+    @Override
+    public void beforeRefresh(WebDriver.Navigation navigation) {
+        withDriver(inspector::drain);
+    }
+
+    @Override
+    public void beforeQuit(WebDriver driver) {
+        safely(inspector::drain, driver);
+    }
+
     @Override
     public void afterGet(WebDriver driver, String url) {
         safely(inspector::capture, driver);

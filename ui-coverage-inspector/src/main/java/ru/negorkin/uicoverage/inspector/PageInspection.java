@@ -65,6 +65,14 @@ public final class PageInspection {
         return out;
     }
 
+    synchronized Map<String, String> poFields() {
+        return new LinkedHashMap<>(poFields);
+    }
+
+    synchronized Set<String> poFound() {
+        return new HashSet<>(poFound);
+    }
+
     public synchronized boolean hasPageObjects() {
         return !poFields.isEmpty();
     }

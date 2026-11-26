@@ -99,6 +99,7 @@ public class CoverageInventory {
                 entry.setSelectorResolution("dynamic");
             }
             entry.setExpectedStates(element.getExpectedStates());
+            entry.setSuggestedTestId(element.getSuggestedTestId());
             if (element.getDeclaredAt() != null) {
                 entry.setDeclaredAt(element.getDeclaredAt());
             }

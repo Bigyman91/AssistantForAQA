@@ -13,7 +13,9 @@ import java.util.regex.Pattern;
  *   <li>fragile locators — positional / index / absolute / long chains / generated ids and classes;</li>
  *   <li>duplicates — several fields locating the same node (seen by the DOM scan);</li>
  *   <li>dead fields — the page was opened, the element never rendered;</li>
- *   <li>ghost candidates — undeclared elements tests touch, most used first, with a ready selector.</li>
+ *   <li>ghost candidates — undeclared elements tests touch, most used first, with a ready selector;</li>
+ *   <li>data-testid candidates — fields with {@code @UiElement(suggestedTestId)} whose locator does not use it yet:
+ *       neither a stable locator nor a parent block identifies the element.</li>
  * </ul>
  */
 public final class QualityAnalyzer {
@@ -36,6 +38,15 @@ public final class QualityAnalyzer {
         for (CoverageEntry e : all) {
             if (!e.isInPageObject()) continue;
             String locator = e.getLocator();
+            String testId = e.getSuggestedTestId();
+            if (testId != null && (locator == null || !locator.contains(testId))) {
+                out.add(new QualityHint(QualityHint.Kind.NEEDS_TESTID, e.getKey().getPageKey().getTemplate(),
+                        e.getDisplayName(), e.getDeclaredIn() == null ? List.of() : List.of(e.getDeclaredIn()),
+                        e.getDeclaredAt(), "data-testid=\"" + testId + "\"",
+                        "Нужен data-testid: у элемента нет ни уникального локатора, ни родительского блока. "
+                                + "Попросить разработчиков добавить data-testid=\"" + testId + "\"."));
+                continue;      // the fragile fallback locator is the reason — no separate FRAGILE hint
+            }
             if (locator != null) {
                 List<String> reasons = fragileReasons(locator);
                 if (!reasons.isEmpty()) {

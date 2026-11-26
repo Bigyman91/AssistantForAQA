@@ -97,14 +97,14 @@ public class UiInspector {
         page.addUrl(url);
         page.classNameHint(classNameHint);
 
-        Indexed po = index(key);
-        ScanOptions opts = options.withLocators(po.locators());
-
-        engine.observe(driver, opts);           // before the scan, so nothing slips in between
-        ScanResult result = engine.scan(driver, opts);
+        Indexed po = index();
+        // the observer outlives the route in an SPA: give it every page's locators once, and attribute
+        // what it records to the page it appeared on (see addObserved)
+        engine.observe(driver, options.withLocators(po.locators()));   // before the scan: nothing slips in
+        ScanResult result = engine.scan(driver, options.withLocators(po.locatorsFor(key)));
 
         for (ElementInfo info : result.elements()) {
-            page.add(InspectedElement.of(info, InspectedElement.SCAN, po.declaredIn(info.locatorIds())));
+            page.add(InspectedElement.of(info, InspectedElement.SCAN, po.declaredIn(info.locatorIds(), key)));
         }
         result.containers().forEach(page::addModal);
         result.locators().forEach((id, match) -> {
@@ -113,7 +113,7 @@ public class UiInspector {
                 page.pageObjectField(field.declaredIn(), field.locator().display(), match.isPresent());
             }
         });
-        addObserved(driver, page, po);
+        addObserved(driver, url);
         lastCapturedUrl.set(url);
         return page;
     }
@@ -121,17 +121,28 @@ public class UiInspector {
     /** Collect elements that appeared since the last call; full capture if the URL changed. */
     public void drain(WebDriver driver) {
         String url = driver.getCurrentUrl();
+        if (url == null || !(url.startsWith("http:") || url.startsWith("https:"))) return;   // data:, about:blank
         if (!Objects.equals(url, lastCapturedUrl.get())) {
             capture(driver);
             return;
         }
-        PageKey key = normalizer.normalizeLiveUrl(url);
-        addObserved(driver, page(key), index(key));
+        addObserved(driver, url);
     }
 
-    private void addObserved(WebDriver driver, PageInspection page, Indexed po) {
+    /**
+     * Observed elements go to the page whose URL was current <b>when they appeared</b>, not when they
+     * are drained: after an SPA route change the new page's elements are often recorded before the next
+     * WebDriver command notices the new URL.
+     */
+    private void addObserved(WebDriver driver, String currentUrl) {
+        Indexed po = index();
         for (ElementInfo info : engine.drainObserved(driver)) {
-            page.add(InspectedElement.of(info, InspectedElement.OBSERVED, po.declaredIn(info.locatorIds())));
+            String appearedOn = info.attr(InspectedElement.PAGE_URL);
+            String url = appearedOn.isBlank() ? currentUrl : appearedOn;
+            PageKey key = normalizer.normalizeLiveUrl(url);
+            PageInspection page = page(key);
+            page.addUrl(url);
+            page.add(InspectedElement.of(info, InspectedElement.OBSERVED, po.declaredIn(info.locatorIds(), key)));
         }
     }
 
@@ -162,25 +173,49 @@ public class UiInspector {
 
     // ── PageObject locators for the browser ──────────────────────────────────
 
+    /** All PageObject fields under stable ids; the registry is filled once, before the first capture. */
     private record Indexed(Map<String, PoLocator> locators, Map<String, PageObjectElement> byId) {
-        List<String> declaredIn(List<String> ids) {
+
+        /** Locators relevant to {@code page}: its own fields and the global {@code @Fragment} ones. */
+        Map<String, PoLocator> locatorsFor(PageKey page) {
+            Map<String, PoLocator> out = new LinkedHashMap<>();
+            locators.forEach((id, loc) -> {
+                if (relevant(byId.get(id), page)) out.put(id, loc);
+            });
+            return out;
+        }
+
+        List<String> declaredIn(List<String> ids, PageKey page) {
             List<String> out = new ArrayList<>();
             for (String id : ids) {
                 PageObjectElement f = byId.get(id);
-                if (f != null && f.declaredIn() != null && !out.contains(f.declaredIn())) out.add(f.declaredIn());
+                if (relevant(f, page) && f.declaredIn() != null && !out.contains(f.declaredIn())) {
+                    out.add(f.declaredIn());
+                }
             }
             return out;
         }
+
+        private static boolean relevant(PageObjectElement f, PageKey page) {
+            return f != null && (f.page().equals(page) || PageKey.GLOBAL.equals(f.page()));
+        }
     }
 
-    private Indexed index(PageKey page) {
-        List<PageObjectElement> fields = registry.forPage(page);
-        Map<String, PoLocator> locators = new LinkedHashMap<>();
-        Map<String, PageObjectElement> byId = new HashMap<>();
-        for (int i = 0; i < fields.size(); i++) {
-            locators.put(Integer.toString(i), fields.get(i).locator());
-            byId.put(Integer.toString(i), fields.get(i));
+    private volatile Indexed index;
+
+    private Indexed index() {
+        Indexed i = index;
+        if (i == null) {
+            List<PageObjectElement> fields = registry.all();
+            Map<String, PoLocator> locators = new LinkedHashMap<>();
+            Map<String, PageObjectElement> byId = new HashMap<>();
+            for (int n = 0; n < fields.size(); n++) {
+                if (!fields.get(n).isResolvable()) continue;
+                locators.put(Integer.toString(n), fields.get(n).locator());
+                byId.put(Integer.toString(n), fields.get(n));
+            }
+            index = i = new Indexed(locators, byId);
         }
-        return new Indexed(locators, byId);
+        return i;
     }
 }

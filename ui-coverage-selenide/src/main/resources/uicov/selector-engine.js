@@ -54,6 +54,14 @@
 
     var MAX_TEXT = 60;
 
+    // Values that are data, not UI copy: generated ids/usernames/slugs (letters+digits, 8+), uuids, plain numbers.
+    var DATA_TOKEN = /(^|[^a-z0-9_-])(?=[a-z0-9_-]*\d)(?=[a-z0-9_-]*[a-z])[a-z0-9_-]{8,}($|[^a-z0-9_-])/i;
+    var DATA_UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
+    function looksLikeData(s) {
+        s = (s || "").trim();
+        return /^[\d\s.,:/()+%-]+$/.test(s) || DATA_TOKEN.test(s) || DATA_UUID.test(s);
+    }
+
     // ── small helpers ────────────────────────────────────────────────────────
 
     function lower(s) { return (s || "").toLowerCase(); }
@@ -200,6 +208,11 @@
         var raw = ownText(el);
         var norm = xpathSpace(raw);
         if (!norm) return null;
+        if (looksLikeData(norm)) return null;                 // a name, a count, an id: changes with the data
+        var counter = norm.match(/^(.*?\S)\s*\(\d+\)$/);      // "Favorite Article (12)": the counter is data
+        if (counter && counter[1].length >= 3 && !looksLikeData(counter[1])) {
+            return "[contains(normalize-space(), " + xlit(counter[1]) + ")]";
+        }
         if (norm.length <= MAX_TEXT && norm.indexOf("\u00a0") < 0) {
             return "[normalize-space()=" + xlit(norm) + "]";
         }
@@ -410,7 +423,8 @@
 
         if (t === "a") {
             var href = attr(el, "href");
-            if (href && href !== "#" && href.indexOf("javascript:") !== 0 && href.length <= 100) {
+            if (href && href !== "#" && href.indexOf("javascript:") !== 0 && href.length <= 100
+                    && !href.split(/[/?#=&]/).some(looksLikeData)) {
                 c.push({ strategy: "href", css: "a[href=" + cssStr(href) + "]", xpath: "//a[@href=" + xlit(href) + "]" });
             }
         }
@@ -429,6 +443,292 @@
         c.push({ strategy: "tag", css: t, xpath: "//" + t });
 
         return c;
+    }
+
+    // ── structure: records, blocks, data-testid candidates ───────────────────
+    //
+    // For the inspector's PageObject generation (rules agreed with the users):
+    //   record — the element belongs to a DB record (row/card): an id attribute (data-row, data-id, a uuid…)
+    //            or, failing that, a link whose path segment is unique among the sibling records.
+    //            → list block + row template with the id as a parameter + locator inside the row.
+    //   block  — the element's own locators are not unique on the page, but are inside an ancestor block that
+    //            has a stable locator → block + locator inside it.
+    //   testid — neither: the element needs a data-testid.
+    // Elements with a unique meaningful locator get no structure (null).
+
+    var RECORD_ATTRS = ["data-row", "data-row-id", "data-id", "data-uuid", "data-key", "data-record-id",
+                        "data-item-id", "data-entity-id"];
+    var UUID_RE = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
+    var LAYOUT_CLASS = /^(row|col|col-.*|container(-.*)?|wrapper|inner|content|clearfix|pull-.*|offset-.*|d-.*|flex.*|grid.*|g-\d+|p[xytblr]?-\d+|m[xytblr]?-\d+|text-.*|float-.*|w-\d+|h-\d+|page|main|body|item|items|list|block|box|card-body|card-block)$/i;
+    var STRONG = { testid: 1, id: 1, name: 1, "aria-label": 1, placeholder: 1, title: 1, alt: 1, value: 1, text: 1, label: 1 };
+
+    /** {xpath, css, name} identifying {@code n} uniquely in the document, or null. */
+    function blockAnchor(n) {
+        var t = tagOf(n), a, v;
+        var ta = testIdAttr(n);
+        if (ta) {
+            v = attr(n, ta);
+            a = { xpath: "//" + t + "[@" + ta + "=" + xlit(v) + "]", css: "[" + ta + "=" + cssStr(v) + "]", name: v };
+        } else if (n.id && !isGeneratedId(n.id)) {
+            a = { xpath: "//" + t + "[@id=" + xlit(n.id) + "]", css: "#" + cssIdent(n.id), name: n.id };
+        } else if (attr(n, "aria-label")) {
+            v = attr(n, "aria-label");
+            a = { xpath: "//" + t + "[@aria-label=" + xlit(v) + "]", css: t + "[aria-label=" + cssStr(v) + "]", name: v };
+        } else if (t.indexOf("-") > 0) {                      // custom element / framework component
+            a = { xpath: "//" + t, css: t, name: t };
+        }
+        if (a && pointsTo(a.xpath, n, document)) return a;
+
+        var classes = stableClasses(n).filter(function (c) { return !LAYOUT_CLASS.test(c); });
+        if (classes.length > 1) {
+            // all meaningful classes together: .article-preview.empty-feed-message, not just .article-preview
+            var all = classes.slice(0, 3);
+            var ax = "//" + t + "[" + all.map(function (c) { return "contains(@class, " + xlit(c) + ")"; }).join(" and ") + "]";
+            if (pointsTo(ax, n, document)) {
+                return { xpath: ax, css: t + all.map(function (c) { return "." + cssIdent(c); }).join(""),
+                         name: all[all.length - 1] };
+            }
+        }
+        for (var i = 0; i < classes.length; i++) {
+            var cx = "//" + t + "[contains(concat(' ', normalize-space(@class), ' '), " + xlit(" " + classes[i] + " ") + ")]";
+            if (pointsTo(cx, n, document)) {
+                return { xpath: "//" + t + "[contains(@class, " + xlit(classes[i]) + ")]", css: t + "." + cssIdent(classes[i]),
+                         name: classes[i], exact: cx };
+            }
+        }
+        var title = containerTitle(n);
+        if (title && title.heading && n !== document.body) {
+            var hx = "//" + t + "[.//" + tagOf(title.heading) + "[normalize-space()=" + xlit(title.text) + "]]";
+            // the nearest such ancestor: the heading's block, not every ancestor containing it
+            var hits = [];
+            try { hits = xpathAll(hx, document); } catch (e) { hits = []; }
+            if (hits.length && hits[hits.length - 1] === n) {
+                return { xpath: "(" + hx + ")[last()]", css: null, name: title.text };
+            }
+        }
+        return null;
+    }
+
+    /** XPath {@code //...} candidate turned relative ({@code .//...}). */
+    function rel(x) { return x.charAt(0) === "/" ? "." + x : x; }
+
+    function relUnique(x, el, root) {
+        try {
+            var found = xpathAll(rel(x), root);
+            return found.length === 1 && found[0] === el;
+        } catch (e) { return false; }
+    }
+
+    /** Relative path of tags from {@code root} to {@code el}: ./td[3]/button[1] — same in every sibling record. */
+    function relPath(el, root) {
+        var parts = [];
+        for (var cur = el; cur && cur !== root; cur = cur.parentElement) {
+            var idx = 1, sib = cur.previousElementSibling;
+            while (sib) { if (sib.tagName === cur.tagName) idx++; sib = sib.previousElementSibling; }
+            parts.unshift(tagOf(cur) + "[" + idx + "]");
+        }
+        return cur === root ? "./" + parts.join("/") : null;
+    }
+
+    /** Siblings of {@code n} that look like the same kind of item (same tag, same stable classes). */
+    function sameItems(n) {
+        var p = n.parentElement;
+        if (!p) return [];
+        var sig = tagOf(n) + "|" + stableClasses(n).sort().join(" ");
+        return Array.prototype.filter.call(p.children, function (c) {
+            return tagOf(c) + "|" + stableClasses(c).sort().join(" ") === sig;
+        });
+    }
+
+    /** Path of a same-origin link, or null. */
+    function linkPath(a) {
+        var href = attr(a, "href");
+        if (!href || href.charAt(0) === "#" || href.indexOf("javascript:") === 0) return null;
+        try {
+            var u = new URL(href, location.href);
+            return u.origin === location.origin ? u.pathname : null;
+        } catch (e) { return null; }
+    }
+
+    /**
+     * The record {@code el} belongs to (nearest first), or null:
+     * {node, items, attr, template, id, row} where template is the attribute value / link path with "%s".
+     */
+    function recordOf(el) {
+        for (var n = el; n && n !== document.body && n !== document.documentElement; n = n.parentElement) {
+            var t = tagOf(n), i, v;
+            for (i = 0; i < RECORD_ATTRS.length; i++) {
+                v = attr(n, RECORD_ATTRS[i]);
+                if (v) return record(n, RECORD_ATTRS[i], "%s", v, "[@" + RECORD_ATTRS[i] + "=" + xlit("%s") + "]");
+            }
+            for (i = 0; i < n.attributes.length; i++) {
+                var at = n.attributes[i];
+                var m = at.value.match(UUID_RE);
+                if (m && at.name !== "href" && at.name !== "src" && at.name !== "style") {
+                    var tpl = at.value.replace(m[0], "%s");
+                    return record(n, at.name, tpl, m[0], "[@" + at.name + "=" + xlit(tpl) + "]");
+                }
+            }
+            // no id attribute: a link segment unique among the sibling records (/article/{slug})
+            var items = sameItems(n);
+            if (items.length > 1) {
+                var byRecord = items.map(function (item) {
+                    var links = Array.prototype.slice.call(item.querySelectorAll("a[href]"));
+                    if (item.matches("a[href]")) links.unshift(item);   // the record is the link itself
+                    return links.map(linkPath)
+                        .filter(function (p) { return p && /^\/[^/]+\/[^/]+\/?$/.test(p); });
+                });
+                var own = byRecord[items.indexOf(n)];
+                for (i = 0; i < own.length; i++) {
+                    var prefix = own[i].match(/^\/[^/]+\//)[0];
+                    var ids = byRecord.map(function (paths) {
+                        var hit = paths.filter(function (p) { return p.indexOf(prefix) === 0; });
+                        var distinct = hit.filter(function (p, k) { return hit.indexOf(p) === k; });
+                        return distinct.length === 1 ? distinct[0].substring(prefix.length).replace(/\/$/, "") : null;
+                    });
+                    var unique = ids.every(function (x, k) { return x && ids.indexOf(x) === k; });
+                    if (unique) {
+                        var id = ids[items.indexOf(n)];
+                        var self = t === "a" && linkPath(n) && linkPath(n).indexOf(prefix) === 0;
+                        return record(n, "href", prefix + "%s", id,
+                                self ? "[@href=" + xlit(prefix + "%s") + "]" : "[.//a[@href=" + xlit(prefix + "%s") + "]]");
+                    }
+                }
+                var numbered = numberedItem(n, items);
+                if (numbered) return numbered;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Numbered items without ids or links (pagination: 1, 2, 3…): the number is the record's id —
+     * every item's text a whole number, unique among the siblings.
+     */
+    function numberedItem(n, items) {
+        var texts = items.map(function (item) { return xpathSpace(item.textContent); });
+        var numbered = texts.every(function (t, k) { return /^\d{1,4}$/.test(t) && texts.indexOf(t) === k; });
+        if (!numbered) return null;
+        var own = texts[items.indexOf(n)];
+        return record(n, "text", "%s", own, "[normalize-space()=" + xlit("%s") + "]");
+    }
+
+    function record(n, attrName, template, id, predicate) {
+        return { node: n, attr: attrName, template: template, id: id, row: tagOf(n) + predicate, items: sameItems(n) };
+    }
+
+    /** Is {@code x} (relative) unique in {@code root} and in each other sibling record — i.e. structure, not data? */
+    function constantIn(x, el, root, siblings) {
+        if (!relUnique(x, el, root)) return false;
+        for (var i = 0; i < siblings.length; i++) {
+            if (siblings[i] === root) continue;
+            try { if (xpathAll(rel(x), siblings[i]).length !== 1) return false; } catch (e) { return false; }
+        }
+        return true;
+    }
+
+    function innerOf(el, root, cands, siblings) {
+        if (el === root) return { xpath: ".", strategy: "self" };
+        for (var i = 0; i < cands.length; i++) {
+            var c = cands[i];
+            if (c.xpath && constantIn(c.xpath, el, root, siblings)) return { xpath: rel(c.xpath), strategy: c.strategy };
+        }
+        var p = relPath(el, root);
+        return p ? { xpath: p, strategy: "path" } : null;
+    }
+
+    /** Nearest ancestor block (with an anchor) inside which one of {@code cands} is unique. */
+    function blockFor(el, cands) {
+        for (var n = el.parentElement; n && n !== document.body && n !== document.documentElement; n = n.parentElement) {
+            var anchor = null;
+            for (var i = 0; i < cands.length; i++) {
+                var c = cands[i];
+                if (!c.xpath || !relUnique(c.xpath, el, n)) continue;
+                anchor = anchor || blockAnchor(n) || false;
+                if (!anchor) break;
+                return { block: anchor, inner: { xpath: rel(c.xpath), strategy: c.strategy } };
+            }
+        }
+        return null;
+    }
+
+    var CONTENT = { text: 1, label: 1, href: 1, title: 1, alt: 1, value: 1 };
+
+    /**
+     * Structure for the inspector; null in shadow DOM (XPath can't reach it) or on failure.
+     * {@code alt} — the same without relying on content (text, href, title…): what the generator uses when
+     * the content turns out to be data (different in different visits of the page).
+     */
+    function structureOf(el) {
+        if (inShadow(el)) return null;
+        try {
+            var cands = candidates(el);
+            var st = scopeOf(el, cands);
+            var plain = cands.filter(function (c) { return !CONTENT[c.strategy]; });
+            var alt = scopeOf(el, plain, true);
+            if (!st) st = { kind: "plain" };
+            st.alt = alt;
+            return st;
+        } catch (e) { return null; }
+    }
+
+    function scopeOf(el, cands, structural) {
+        var rec = recordOf(el);
+        if (rec) {
+            var listBlock = null;
+            for (var n = rec.node.parentElement; n && n !== document.body; n = n.parentElement) {
+                listBlock = blockAnchor(n);
+                if (listBlock) break;
+            }
+            var inner = innerOf(el, rec.node, cands, rec.items.length > 1 ? rec.items : []);
+            if (inner) {
+                return { kind: "record", block: listBlock, row: rec.row, idAttr: rec.attr, idTemplate: rec.template,
+                         id: rec.id, inner: inner };
+            }
+        }
+        var strong = cands.filter(function (c) { return STRONG[c.strategy]; });
+        var weak = cands.filter(function (c) { return !STRONG[c.strategy]; });
+        for (var i = 0; i < strong.length; i++) {
+            if (strong[i].xpath ? pointsTo(strong[i].xpath, el, document)
+                                : strong[i].css && pointsTo(strong[i].css, el, document)) {
+                return structural ? { kind: "plain", inner: { xpath: strong[i].xpath, strategy: strong[i].strategy } } : null;
+            }
+        }
+        var b = blockFor(el, strong);
+        if (b) return { kind: "block", block: b.block, inner: b.inner };
+        for (i = 0; i < weak.length; i++) {
+            if (weak[i].strategy === "tag") continue;
+            if (weak[i].xpath && pointsTo(weak[i].xpath, el, document)) {
+                return structural ? { kind: "plain", inner: { xpath: weak[i].xpath, strategy: weak[i].strategy } } : null;
+            }
+        }
+        b = blockFor(el, weak);
+        if (b) return { kind: "block", block: b.block, inner: b.inner };
+        if (structural) {
+            // no content to lean on: the position inside the nearest block is still the same in every visit
+            for (var n = el.parentElement; n && n !== document.body; n = n.parentElement) {
+                var anchor = blockAnchor(n);
+                if (!anchor) continue;
+                var path = relPath(el, n);
+                if (path) return { kind: "block", block: anchor, inner: { xpath: path, strategy: "path" } };
+                break;
+            }
+        }
+        return { kind: "testid", repeated: inRepeatedItem(el) };
+    }
+
+    /** Inside one of several same-looking siblings (table rows, cards) — a list, not separate elements. */
+    function inRepeatedItem(el) {
+        var depth = 0;
+        for (var n = el.parentElement; n && n !== document.body && depth < 8; n = n.parentElement, depth++) {
+            if (sameItems(n).length > 1) return true;
+        }
+        return false;
+    }
+
+    /** Matches of a CSS selector in {@code root}; 0 if it is not valid there. */
+    function countSafe(css, root) {
+        try { return root.querySelectorAll(css).length; } catch (e) { return 0; }
     }
 
     function loc(value, strategy, fragile, scoped) {
@@ -473,7 +773,10 @@
             }
         }
 
-        if (!css) css = loc(cssPath(el), "path", true);
+        if (!css) {
+            css = loc(cssPath(el), "path", true);
+            css.of = countSafe(css.value.replace(/:nth-of-type\(\d+\)/g, ""), root);
+        }
 
         if (!xpath && !shadow) {
             for (i = 0; i < cands.length && !xpath; i++) {
@@ -483,7 +786,10 @@
                     var all = findAll(c.xpath, document), idx = all.indexOf(el);
                     if (idx >= 0) {
                         var indexed = "(" + c.xpath + ")[" + (idx + 1) + "]";
-                        if (pointsTo(indexed, el, document)) xpath = loc(indexed, c.strategy, true);
+                        if (pointsTo(indexed, el, document)) {
+                            xpath = loc(indexed, c.strategy, true);
+                            xpath.of = all.length;   // what the locator finds without its index
+                        }
                     }
                 } catch (e) { /* try next */ }
             }
@@ -741,7 +1047,10 @@
                 d = describe(el);
             }
             d.locators = ids;
-            if (opts.withSelectors) d.selectors = suggest(el);
+            if (opts.withSelectors) {
+                d.selectors = suggest(el);
+                d.structure = structureOf(el);
+            }
             elements.push(d);
         }
 
@@ -814,13 +1123,18 @@
 
         function record(el) {
             if (seen.has(el) || window.__uicovObserved.length >= OBSERVED_LIMIT) return;
+            if (!el.isConnected) return;   // added and removed again before anyone could see it
             seen.add(el);
             if (tagOf(el) === "input" && lower(attr(el, "type")) === "hidden") return;
             if (ignore.length && matchesAny(el, ignore)) return;
             try {
                 var d = describe(el);
                 d.selectors = suggest(el);
+                d.structure = structureOf(el);
                 d.locators = matchIds(el, locators);
+                // the observer lives as long as the document: in an SPA that spans many routes, so
+                // remember which one the element appeared on (the router updates the URL before rendering)
+                d.pageUrl = topUrl();
                 window.__uicovObserved.push(d);
             } catch (e) { /* element vanished mid-way */ }
         }
@@ -839,6 +1153,11 @@
         });
         window.__uicovObserver.observe(document.documentElement, { childList: true, subtree: true });
         return true;
+    }
+
+    /** URL of the top-level page (what WebDriver reports), also from inside a same-origin frame. */
+    function topUrl() {
+        try { return window.top.location.href; } catch (e) { return location.href; }
     }
 
     /** Elements recorded by {@link observe} since the last drain. */
