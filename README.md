@@ -203,8 +203,13 @@ public class HeaderComponent {
 | `ui-coverage.ignore-selectors` | `[]` | CSS для исключения элементов |
 | `ui-coverage.scan-on` | `NAVIGATION` | `EVERY_ACTION` — пересканировать DOM после каждого действия, если он изменился (модалки, ленивый контент, SPA) |
 | `ui-coverage.prefer-data-testid` | `true` | Предпочитать `data-testid` как ключ |
+| `ui-coverage.page-objects.enabled` | `true` | Сканировать исходники PageObject (выключить, чтобы знаменателем был только DOM-скан) |
 | `ui-coverage.page-objects.scan-paths` | `[]` | Пути к исходникам PageObject |
+| `ui-coverage.page-objects.base-packages` | `[]` | Пакеты под `scan-paths`, в которых искать PageObject и исходники их базовых классов; пусто — весь `scan-paths` |
 | `ui-coverage.page-objects.follow-inheritance` | `true` | Включать поля родительских классов |
+| `ui-coverage.page-objects.max-inheritance-depth` | `5` | Предельная глубина подъёма по иерархии наследования |
+| `ui-coverage.page-objects.warn-on-unannotated` | `true` | Предупреждать о классах с полями Selenide, ни к какой странице не привязанных (раздел «Unmapped PageObjects») |
+| `ui-coverage.pages.<класс>` | `{}` | Привязка класса к URL без аннотации — имя класса (простое или полное) → шаблон: в YAML `pages: { ru.example.OrderPage: /orders/{id} }`, в `.properties` — `ui-coverage.pages.ru.example.OrderPage=/orders/{id}` |
 | `ui-coverage.thresholds.pages` | `0` | Минимальный % покрытых страниц |
 | `ui-coverage.thresholds.elements` | `0` | Минимальный % interaction-покрытия |
 | `ui-coverage.thresholds.fail-on-threshold` | `false` | Роняет сборку при нарушении порога |
@@ -212,6 +217,8 @@ public class HeaderComponent {
 | `ui-coverage.thresholds.no-regression` | `false` | Падать, если покрытие хуже, чем в `baseline` |
 | `ui-coverage.thresholds.baseline` | `""` | Базовый `report.json` для сравнения |
 | `ui-coverage.analytics.files` | `[]` | CSV аналитики для веса по реальному использованию |
+| `ui-coverage.allure.per-test` | `true` | Вложение «UI coverage» к каждому тесту (только при `ui-coverage-allure` в classpath) |
+| `ui-coverage.allure.summary` | `true` | Результат «UI coverage report» в конце прогона |
 | `ui-coverage.report.screenshots` | `true` | Скриншоты страниц для визуального отчёта |
 | `ui-coverage.report.screenshot-max-height` | `8000` | Максимальная высота скриншота (px) |
 | `ui-coverage.report.screenshot-quality` | `70` | Качество JPEG, 1–100 |
@@ -219,6 +226,7 @@ public class HeaderComponent {
 | `ui-coverage.inspector.output-dir` | `<output-dir>/inspector` | Куда писать результат инспектора |
 | `ui-coverage.inspector.base-package` | `generated.pages` | Пакет сгенерированных PageObject |
 | `ui-coverage.inspector.locator-style` | `AUTO` | Стиль локаторов в PageObject: `AUTO`, `CSS` или `XPATH` (см. ниже) |
+| `ui-coverage.inspector.element-selector` | `""` | CSS элементов, которые собирает инспектор; пусто — интерактивные элементы по умолчанию |
 | `ui-coverage.inspector.ignore-selectors` | `[]` | CSS элементов, которые инспектор пропускает |
 
 ---
