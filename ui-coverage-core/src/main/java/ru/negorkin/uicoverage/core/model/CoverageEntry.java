@@ -43,6 +43,7 @@ public final class CoverageEntry {
             new java.util.concurrent.ConcurrentHashMap<>();
     /** {@code @UiElement(states = ...)}: states the tests are expected to cover. */
     private volatile java.util.List<String> expectedStates = java.util.List.of();
+    private volatile String suggestedTestId;
 
     public CoverageEntry(ElementKey key, String displayName) {
         this.key         = key;
@@ -136,6 +137,9 @@ public final class CoverageEntry {
     }
     public java.util.SortedMap<String, InteractionType> getObservedStates() { return new java.util.TreeMap<>(observedStates); }
     public java.util.List<String> getExpectedStates() { return expectedStates; }
+    /** data-testid the PageObject asks developers to add ({@code @UiElement(suggestedTestId)}), or null. */
+    public String  getSuggestedTestId() { return suggestedTestId; }
+    public void    setSuggestedTestId(String id) { if (id != null && !id.isBlank()) this.suggestedTestId = id; }
     public void    setExpectedStates(java.util.Collection<String> states) {
         if (states != null && !states.isEmpty()) this.expectedStates = java.util.List.copyOf(new java.util.LinkedHashSet<>(states));
     }

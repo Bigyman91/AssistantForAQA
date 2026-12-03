@@ -68,9 +68,21 @@ public final class Names {
 
     /** {@code /orders/{id}} → {@code OrdersPage}, {@code /catalog.html} → {@code CatalogPage}, {@code /} → {@code HomePage}. */
     public static String pageClassName(PageKey page) {
+        return pageClassName(page, false);
+    }
+
+    /**
+     * {@code qualified} also names the path parameters — to tell apart pages that differ only by them:
+     * {@code /editor} → {@code EditorPage}, {@code /editor/{slug}} → {@code EditorBySlugPage}.
+     */
+    public static String pageClassName(PageKey page, boolean qualified) {
         List<String> parts = new ArrayList<>();
         for (String seg : page.getTemplate().split("/")) {
-            if (seg.isBlank() || seg.startsWith("{")) continue;
+            if (seg.isBlank()) continue;
+            if (seg.startsWith("{")) {
+                if (qualified) parts.add("by " + seg.replaceAll("[{}]", ""));
+                continue;
+            }
             int dot = seg.lastIndexOf('.');
             parts.add(dot > 0 ? seg.substring(0, dot) : seg);
         }
@@ -106,7 +118,7 @@ public final class Names {
         for (String k : List.of("testid", "ariaLabel", "text", "labelText", "placeholder", "name", "title", "id")) {
             if (k.equals("text") && e.hasOptionText()) continue;
             String v = e.attr(k);
-            if (!v.isBlank() && !camel(v).isEmpty()) return v;
+            if (!v.isBlank() && !camel(v).isEmpty() && !InspectedElement.looksLikeData(v)) return v;
         }
         return "";
     }

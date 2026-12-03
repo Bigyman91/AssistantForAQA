@@ -22,7 +22,15 @@ import java.util.Set;
  *       {@code byXpath}, {@code byTitle}, {@code byValue}, {@code byTagName}, {@code byLinkText},
  *       {@code byPartialLinkText}, and {@code By.id/name/className/cssSelector/xpath/tagName/linkText/partialLinkText}</li>
  * </ul>
- * Anything else (constants, concatenation, method parameters) is "dynamic" → {@link Optional#empty()}.
+ * With {@link Members} (the PageObject class being scanned):
+ * <ul>
+ *   <li>other fields as the start of a chain: {@code filters.$x(".//input")} → locator of {@code filters} + step;</li>
+ *   <li>own methods: {@code orderRow(id).$x(".//button")} → what {@code orderRow} returns + step;</li>
+ *   <li>String constants of the class, inlined;</li>
+ *   <li>a parameter in the selector — {@code String.format(".//tr[@data-row='%s']", id)}, {@code .formatted(id)},
+ *       {@code "...'" + id + "'..."} — matches any value: see {@link LocatorTemplates}.</li>
+ * </ul>
+ * Anything else is "dynamic" → {@link Optional#empty()}.
  */
 public final class SelenideLocatorParser {
 
@@ -33,25 +41,72 @@ public final class SelenideLocatorParser {
 
     private SelenideLocatorParser() {}
 
+    /** Fields and methods of the PageObject class (incl. inherited) that locators may refer to. */
+    public interface Members {
+        Members NONE = new Members() {
+            @Override public Optional<Expression> field(String name)  { return Optional.empty(); }
+            @Override public Optional<Expression> method(String name) { return Optional.empty(); }
+        };
+
+        /** Initializer of field {@code name}. */
+        Optional<Expression> field(String name);
+
+        /** The expression method {@code name} returns ({@code return <expr>;} as its only statement). */
+        Optional<Expression> method(String name);
+    }
+
     public static Optional<PoLocator> parse(Expression expr) {
-        return Optional.ofNullable(parseChain(unwrap(expr)));
+        return parse(expr, Members.NONE);
+    }
+
+    public static Optional<PoLocator> parse(Expression expr, Members members) {
+        return Optional.ofNullable(new Ctx(members).chain(unwrap(expr)));
+    }
+
+    /** Resolution state: the members, and what is being resolved (a field referring to itself is not a locator). */
+    private record Ctx(Members members, java.util.Set<String> resolving) {
+        Ctx(Members members) {
+            this(members, new java.util.HashSet<>());
+        }
+
+        PoLocator chain(Expression expr) {
+            return parseChain(expr, this);
+        }
+
+        PoLocator viaMember(String kind, String name, Optional<Expression> target) {
+            if (target.isEmpty() || !resolving.add(kind + name)) return null;
+            try {
+                return chain(unwrap(target.get()));
+            } finally {
+                resolving.remove(kind + name);
+            }
+        }
     }
 
     // ── chains ───────────────────────────────────────────────────────────────
 
-    private static PoLocator parseChain(Expression expr) {
+    private static PoLocator parseChain(Expression expr, Ctx ctx) {
+        if (expr instanceof NameExpr n) {                       // another field: filters.$x(...)
+            return ctx.viaMember("f:", n.getNameAsString(), ctx.members().field(n.getNameAsString()));
+        }
+        if (expr instanceof FieldAccessExpr fa && fa.getScope() instanceof ThisExpr) {
+            return ctx.viaMember("f:", fa.getNameAsString(), ctx.members().field(fa.getNameAsString()));
+        }
         if (!(expr instanceof MethodCallExpr mc)) return null;
         String name = mc.getNameAsString();
         Optional<Expression> scope = mc.getScope();
 
         boolean topLevel = scope.isEmpty() || SELENIDE_SCOPES.contains(scope.get().toString());
         if (topLevel) {
+            if (scope.isEmpty() && !TOP_LEVEL.contains(name)) {  // own method: orderRow(id).$x(...)
+                return ctx.viaMember("m:", name, ctx.members().method(name));
+            }
             if (!TOP_LEVEL.contains(name) || mc.getArguments().isEmpty()) return null;
-            Step step = stepFor(name, mc.getArgument(0));
+            Step step = stepFor(name, mc.getArgument(0), ctx);
             return step == null ? null : PoLocator.of(step);
         }
 
-        PoLocator base = parseChain(unwrap(scope.get()));
+        PoLocator base = parseChain(unwrap(scope.get()), ctx);
         if (base == null) return null;
 
         switch (name) {
@@ -65,13 +120,13 @@ public final class SelenideLocatorParser {
             }
             default: {
                 if (mc.getArguments().isEmpty()) return null;
-                Step step = stepFor(name, mc.getArgument(0));
+                Step step = stepFor(name, mc.getArgument(0), ctx);
                 return step == null ? null : base.then(step);
             }
         }
     }
 
-    private static Step stepFor(String method, Expression arg) {
+    private static Step stepFor(String method, Expression arg, Ctx ctx) {
         boolean first;
         boolean xpathMethod = false;
         switch (method) {
@@ -89,9 +144,82 @@ public final class SelenideLocatorParser {
         if (literal != null) {
             return xpathMethod || looksLikeXPath(literal) ? Step.xpath(literal, first) : Step.css(literal, first);
         }
+        String template = template(arg, ctx);
+        if (template != null) {
+            boolean xpath = xpathMethod || looksLikeXPath(template);
+            String any = LocatorTemplates.hasHole(template)
+                    ? (xpath ? LocatorTemplates.xpath(template) : LocatorTemplates.css(template))
+                    : template;
+            if (any == null) return null;
+            // a parameter picks one record: the step stands for any of them, not just the first
+            boolean pick = first && !LocatorTemplates.hasHole(template);
+            return xpath ? Step.xpath(any, pick) : Step.css(any, pick);
+        }
         if (xpathMethod) return null;
         if (arg instanceof MethodCallExpr by) return byStep(by, first);
         return null;
+    }
+
+    // ── templates ────────────────────────────────────────────────────────────
+
+    /**
+     * Selector text with {@link LocatorTemplates#HOLE} for each parameter: {@code String.format(lit, ...)},
+     * {@code lit.formatted(...)}, concatenation; String constants of the class are inlined. {@code null} when
+     * there is no literal part at all ({@code $x(locator)}) — the selector is unknown then.
+     */
+    private static String template(Expression e, Ctx ctx) {
+        String t = templatePart(e, ctx, true);
+        if (t == null) return null;
+        return t.replace(LocatorTemplates.HOLE_S, "").isEmpty() ? null : t;
+    }
+
+    private static String templatePart(Expression e, Ctx ctx, boolean top) {
+        e = unwrap(e);
+        String lit = stringLiteral(e);
+        if (lit != null) return lit;
+        if (e instanceof BinaryExpr b && b.getOperator() == BinaryExpr.Operator.PLUS) {
+            String l = templatePart(b.getLeft(), ctx, false), r = templatePart(b.getRight(), ctx, false);
+            return l == null || r == null ? null : l + r;
+        }
+        if (e instanceof MethodCallExpr mc && !mc.getArguments().isEmpty()) {
+            boolean format = mc.getNameAsString().equals("format")
+                    && mc.getScope().map(sc -> sc.toString().equals("String")).orElse(false);
+            if (format) {
+                String fmt = literalOrConstant(mc.getArgument(0), ctx);
+                return fmt == null ? null : fromFormat(fmt);
+            }
+        }
+        if (e instanceof MethodCallExpr mc && mc.getNameAsString().equals("formatted") && mc.getScope().isPresent()) {
+            String fmt = literalOrConstant(mc.getScope().get(), ctx);
+            return fmt == null ? null : fromFormat(fmt);
+        }
+        if (e instanceof NameExpr n) {                          // a String constant of the class, or a parameter
+            String constant = ctx.members().field(n.getNameAsString())
+                    .map(SelenideLocatorParser::unwrap).map(SelenideLocatorParser::stringLiteral).orElse(null);
+            if (constant != null) return constant;
+        }
+        if (top) return null;
+        return LocatorTemplates.HOLE_S;                         // a value known only at run time
+    }
+
+    private static String literalOrConstant(Expression e, Ctx ctx) {
+        e = unwrap(e);
+        String lit = stringLiteral(e);
+        if (lit != null || !(e instanceof NameExpr n)) return lit;
+        return ctx.members().field(n.getNameAsString())
+                .map(SelenideLocatorParser::unwrap).map(SelenideLocatorParser::stringLiteral).orElse(null);
+    }
+
+    /** {@code %s}, {@code %d} (and their flags/width) → hole; {@code %%} → {@code %}. */
+    private static String fromFormat(String fmt) {
+        StringBuilder out = new StringBuilder();
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("%(%|[-#+ 0,(]*\\d*[sdS])").matcher(fmt);
+        int last = 0;
+        while (m.find()) {
+            out.append(fmt, last, m.start()).append(m.group(1).equals("%") ? "%" : LocatorTemplates.HOLE_S);
+            last = m.end();
+        }
+        return out.append(fmt.substring(last)).toString();
     }
 
     // ── By-helpers ───────────────────────────────────────────────────────────

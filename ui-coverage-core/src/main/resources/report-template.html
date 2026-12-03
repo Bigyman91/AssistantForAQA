@@ -270,6 +270,7 @@ function renderTests() {
 
 // ── PageObject quality ─────────────────────────────────────────────────────
 const KINDS = {
+  NEEDS_TESTID: 'Кандидаты на data-testid (нет ни уникального локатора, ни родительского блока)',
   FRAGILE_LOCATOR: 'Хрупкие локаторы',
   DUPLICATE: 'Дубли (несколько полей → один элемент)',
   DEAD_FIELD: 'Мёртвые поля (страница открывалась, элемент — нет)',
@@ -282,7 +283,7 @@ function renderQuality() {
     const list = hints.filter(h => h.kind === k);
     if (!list.length) return '';
     return '<h3>' + KINDS[k] + ' <span class="muted">' + list.length + '</span></h3><table><thead><tr><th>Страница</th><th>Элемент</th>'
-      + '<th>' + (k === 'GHOST_CANDIDATE' ? 'Предложенный селектор' : 'Локатор') + '</th><th>Где</th><th>Почему</th></tr></thead><tbody>'
+      + '<th>' + (k === 'GHOST_CANDIDATE' ? 'Предложенный селектор' : k === 'NEEDS_TESTID' ? 'Добавить' : 'Локатор') + '</th><th>Где</th><th>Почему</th></tr></thead><tbody>'
       + list.map(h => '<tr><td><code>' + esc(h.page) + '</code></td><td>' + esc(h.element) + '</td>'
         + '<td>' + (h.locator ? '<code>' + esc(h.locator) + '</code>' : '—') + '</td>'
         + '<td>' + (h.declaredAt ? '<code>' + esc(h.declaredAt) + '</code>' : h.fields.map(f => '<code>' + esc(f) + '</code>').join('<br>') || '—') + '</td>'

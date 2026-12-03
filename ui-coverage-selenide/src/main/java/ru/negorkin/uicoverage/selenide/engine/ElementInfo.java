@@ -14,6 +14,7 @@ import java.util.Map;
  * @param container  nearest container (modal, form, ...), or null
  * @param selectors  generated selectors; null unless requested ({@link ScanOptions#withSelectors()})
  * @param locatorIds ids of requested PageObject locators ({@link ScanOptions#locators()}) matching this element
+ * @param structure  record / block / data-testid candidate; inspector scans only, else null
  */
 public record ElementInfo(Map<String, String> attributes,
                           boolean visible,
@@ -21,7 +22,8 @@ public record ElementInfo(Map<String, String> attributes,
                           Rect rect,
                           ContainerInfo container,
                           SelectorSuggestion selectors,
-                          List<String> locatorIds) {
+                          List<String> locatorIds,
+                          ElementStructure structure) {
 
     public record Rect(int x, int y, int width, int height) {
         static Rect from(Object raw) {
@@ -52,6 +54,7 @@ public record ElementInfo(Map<String, String> attributes,
                 Rect.from(m.get("rect")),
                 ContainerInfo.from(m.get("container")),
                 SelectorSuggestion.from(m.get("selectors")),
-                JsValues.strings(m.get("locators")));
+                JsValues.strings(m.get("locators")),
+                ElementStructure.from(m.get("structure")));
     }
 }

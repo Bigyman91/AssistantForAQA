@@ -78,4 +78,29 @@ public class QualityAnalyzerTest {
         CoverageReport report = new CoverageCalculator(List.of("/orders")).calculate(inv);
         assertThat(report.getQuality()).hasSameSizeAs(hints);
     }
+
+    @Test
+    public void dataTestIdCandidatesUntilTheLocatorUsesIt() {
+        CoverageInventory inv = new CoverageInventory();
+        PoLocator fragile = PoLocator.of(PoLocator.Step.xpath("(//button[normalize-space()='Экспорт'])[2]", true));
+        inv.merge(DiscoveredElement.builder(OPENED, fragile.toSelector(), Origin.PAGE_OBJECT).displayName("Экспорт")
+                .declaredIn("OrdersPage#export2").declaredAt("OrdersPage.java:40").locator(fragile)
+                .suggestedTestId("eksport-button-2").build(), Origin.PAGE_OBJECT);
+        PoLocator fixed = PoLocator.of(PoLocator.Step.xpath("//button[@data-testid='eksport-button']", true));
+        inv.merge(DiscoveredElement.builder(OPENED, fixed.toSelector(), Origin.PAGE_OBJECT).displayName("Экспорт 1")
+                .declaredIn("OrdersPage#export1").locator(fixed)
+                .suggestedTestId("eksport-button").build(), Origin.PAGE_OBJECT);
+        inv.markPageVisited(OPENED);
+
+        List<QualityHint> hints = QualityAnalyzer.analyze(inv, inv.allEntries());
+
+        assertThat(hints).filteredOn(h -> h.kind() == QualityHint.Kind.NEEDS_TESTID).singleElement().satisfies(h -> {
+            assertThat(h.element()).isEqualTo("Экспорт");
+            assertThat(h.locator()).isEqualTo("data-testid=\"eksport-button-2\"");
+            assertThat(h.declaredAt()).isEqualTo("OrdersPage.java:40");
+            assertThat(h.fields()).containsExactly("OrdersPage#export2");
+        });
+        assertThat(hints).as("the candidate is not reported as a fragile locator too")
+                .noneMatch(h -> h.kind() == QualityHint.Kind.FRAGILE_LOCATOR && h.element().equals("Экспорт"));
+    }
 }
