@@ -87,13 +87,27 @@ public class JavaParserPageObjectScannerTest {
     }
 
     @Test
-    void page_key_matches_page_annotation_url() {
-        CoverageInventory inv = new CoverageInventory();
+    void page_key_matches_page_annotation_url() {        CoverageInventory inv = new CoverageInventory();
         scanner(inv).scan();
 
         // OrderPage is annotated @Page(url = "/orders/{id}")
         boolean found = inv.allEntries().stream()
                 .anyMatch(e -> "/orders/{id}".equals(e.getKey().getPageKey().getTemplate()));
         assertThat(found).isTrue();
+    }
+
+    @Test
+    void aliases_of_page_are_mapped_to_the_declaring_page() {
+        UrlNormalizer urlNorm = new UrlNormalizer("", List.of(), List.of());
+        new JavaParserPageObjectScanner(List.of(SOURCE_ROOT),
+                List.of("ru.negorkin.uicoverage.selenide.pageobject.fixtures"),
+                true, 5, Map.of(), urlNorm, new CoverageInventory()).scan();
+
+        // drawer fields declared for /reviews are matched on /reviews/{id} too (react-admin Drawer)
+        assertThat(urlNorm.normalizeLiveUrl("https://app.example.com/reviews/606").getTemplate()).isEqualTo("/reviews");
+        assertThat(urlNorm.normalizeLiveUrl("https://app.example.com/reviews/new").getTemplate()).isEqualTo("/reviews");
+        assertThat(urlNorm.normalizeLiveUrl("https://app.example.com/reviews").getTemplate()).isEqualTo("/reviews");
+        // another page with a dynamic segment stays separate
+        assertThat(urlNorm.normalizeLiveUrl("https://app.example.com/orders/42").getTemplate()).isEqualTo("/orders/{id}");
     }
 }

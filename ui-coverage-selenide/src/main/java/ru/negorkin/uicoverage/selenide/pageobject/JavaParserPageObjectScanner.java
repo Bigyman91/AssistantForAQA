@@ -188,8 +188,24 @@ public class JavaParserPageObjectScanner {
             if (hasSelenideFields(cls)) unmappedCandidates.add(qualifiedClassName(cls, cu));
             return 0;
         }
+        registerAliases(cls, pageKey);
 
         return processClassWithKey(cls, cu, sourceFile, pageKey, depth, members(cls, cu));
+    }
+
+    /**
+     * {@code @Page(url = "/reviews", aliases = {"/reviews/{id}"})}: fields declared for one route also
+     * apply on the aliases — e.g. a drawer or a modal on {@code /reviews/{id}} that belongs to the list page.
+     */
+    private void registerAliases(ClassOrInterfaceDeclaration cls, PageKey pageKey) {
+        var pageAnn = cls.getAnnotationByClass(Page.class);
+        if (pageAnn.isEmpty()) return;
+        for (String alias : extractAnnotationStringValues(pageAnn.get(), "aliases")) {
+            if (!urlNormalizer.addAlias(alias, pageKey.getTemplate())) {
+                LOG.warn("[UiCoverage] Ignoring alias {} of {}: alias must be a concrete template different from {}",
+                        alias, cls.getNameAsString(), pageKey.getTemplate());
+            }
+        }
     }
 
     /**
@@ -584,8 +600,22 @@ public class JavaParserPageObjectScanner {
 
     // ── annotation helpers ────────────────────────────────────────────────────
 
-    private static String extractAnnotationStringValue(AnnotationExpr ann, String memberName) {
-        if (ann instanceof SingleMemberAnnotationExpr s) {
+    /** {@code aliases = "/a"} or {@code aliases = {"/a", "/b"}} — all values of the member. */
+    private static List<String> extractAnnotationStringValues(AnnotationExpr ann, String memberName) {
+        if (!(ann instanceof NormalAnnotationExpr n)) return List.of();
+        for (var pair : n.getPairs()) {
+            if (!memberName.equals(pair.getNameAsString())) continue;
+            Expression v = pair.getValue();
+            if (v instanceof StringLiteralExpr str) return str.asString().isBlank() ? List.of() : List.of(str.asString());
+            if (v instanceof ArrayInitializerExpr arr) {
+                return arr.getValues().stream().filter(StringLiteralExpr.class::isInstance)
+                        .map(x -> ((StringLiteralExpr) x).asString()).filter(s -> !s.isBlank()).toList();
+            }
+        }
+        return List.of();
+    }
+
+    private static String extractAnnotationStringValue(AnnotationExpr ann, String memberName) {        if (ann instanceof SingleMemberAnnotationExpr s) {
             if ("value".equals(memberName) || "url".equals(memberName)) {
                 Expression v = s.getMemberValue();
                 if (v instanceof StringLiteralExpr str) return str.asString();

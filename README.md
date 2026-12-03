@@ -142,6 +142,27 @@ public class OrderPage { ... }
 
 Привязывает класс к URL-шаблону. Плейсхолдеры `{id}`, `{uuid}` и т.п. автоматически нормализуются из живых URL.
 
+`aliases` — другие маршруты, на которых показывается та же страница: живой URL превращается в `url`
+этого класса, поля считаются объявленными. Пример — react-admin: список на `/reviews`, а форма
+редактирования открывается в `Drawer` уже на `/reviews/{id}`; без алиаса поля Drawer'а на `/reviews/{id}`
+выглядят как `NEVER_IN_DOM`.
+
+```java
+@Page(url = "/reviews", aliases = {"/reviews/{id}", "/reviews/new"})
+public class ReviewsPage { ... }
+```
+
+Плейсхолдер алиаса совпадает с одним сегментом пути (`/reviews/{id}` → `/reviews/606`, но не
+`/reviews/606/history`).
+
+## Хеш-роутинг
+
+В приложениях на `HashRouter` (react-admin по умолчанию, Angular) маршрут лежит во фрагменте.
+Если фрагмент похож на путь (`#/customers/606`, `#!/customers`), он становится путём страницы:
+`/#/customers/606` → `/customers/{id}`, `/admin/#/settings` → `/settings`. Обычный якорь
+(`#section`) по-прежнему отбрасывается, `url-patterns` и `known-pages` применяются к уже
+восстановленному пути.
+
 ### `@UiElement`
 
 ```java

@@ -233,10 +233,11 @@ public class DomInventoryScanner {
         }
     }
 
-    /** Human-readable name of an undeclared element. */
+    /** Human-readable name of an undeclared element — a framework-generated id names nothing. */
     static String displayName(Map<String, String> a) {
-        return firstNonBlank(a.get("id"), a.get("ariaLabel"), a.get("text"), a.get("placeholder"),
-                a.get("name"), a.get("testid"), a.get("tag"));
+        String id = a.get("id");
+        return firstNonBlank(ElementKeyResolver.isGeneratedId(id) ? null : id, a.get("ariaLabel"), a.get("text"),
+                a.get("placeholder"), a.get("name"), a.get("testid"), a.get("tag"));
     }
 
     private static String firstNonBlank(String... vals) {

@@ -1,5 +1,6 @@
 package ru.negorkin.uicoverage.inspector;
 
+import ru.negorkin.uicoverage.core.normalize.ElementKeyResolver;
 import ru.negorkin.uicoverage.selenide.engine.ContainerInfo;
 import ru.negorkin.uicoverage.selenide.engine.ElementStructure;
 import ru.negorkin.uicoverage.selenide.engine.ElementInfo;
@@ -99,7 +100,7 @@ public record InspectedElement(Map<String, String> attributes,
     /** Same rule as the engine's: generated ids / usernames (letters+digits, 8+), uuids, plain numbers. */
     public static boolean looksLikeData(String s) {
         String t = s == null ? "" : s.trim();
-        return t.matches("[\\d\\s.,:/()+%-]+") || DATA_TOKEN.matcher(t).find();
+        return ElementKeyResolver.isGeneratedId(t) || t.matches("[\\d\\s.,:/()+%-]+") || DATA_TOKEN.matcher(t).find();
     }
 
     /** A {@code <select>}'s text is the concatenation of its options — not a name. */

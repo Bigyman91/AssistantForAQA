@@ -27,6 +27,13 @@ public class QualityAnalyzerTest {
         assertThat(QualityAnalyzer.fragileReasons("/html/body/div[2]/button")).containsExactly("абсолютный XPath");
         assertThat(QualityAnalyzer.fragileReasons("(//button[normalize-space()='OK'])[2]")).containsExactly("позиционный XPath");
         assertThat(QualityAnalyzer.fragileReasons("#:r1:")).containsExactly("сгенерированный id");
+        // React 19 useId: escaped id in a CSS selector, id in XPath, and the coverage "suggestion" forms
+        assertThat(QualityAnalyzer.fragileReasons("#_r_1_")).containsExactly("сгенерированный id");
+        assertThat(QualityAnalyzer.fragileReasons("#\\:r1\\:")).containsExactly("сгенерированный id");
+        assertThat(QualityAnalyzer.fragileReasons("//input[@id='_r_10_']")).containsExactly("сгенерированный id");
+        assertThat(QualityAnalyzer.fragileReasons("[id=\"_r_1_\"]")).containsExactly("сгенерированный id");
+        assertThat(QualityAnalyzer.fragileReasons("#email")).isEmpty();
+        assertThat(QualityAnalyzer.fragileReasons("//input[@id='username']")).isEmpty();
         assertThat(QualityAnalyzer.fragileReasons("#ember1234")).containsExactly("сгенерированный id");
         assertThat(QualityAnalyzer.fragileReasons("button.css-1x2y3z")).containsExactly("сгенерированный класс");
         assertThat(QualityAnalyzer.fragileReasons(".Button_root__a8f3k")).containsExactly("сгенерированный класс");

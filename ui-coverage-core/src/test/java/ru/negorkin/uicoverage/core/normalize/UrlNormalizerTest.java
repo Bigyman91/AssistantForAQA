@@ -82,4 +82,91 @@ public class UrlNormalizerTest {
         PageKey k = n.normalizeLiveUrl("https://app.example.com/v2/users/7");
         assertThat(k.getTemplate()).isEqualTo("/users/{id}");
     }
+
+    // ── hash routing (react-admin HashRouter, Angular) ────────────────────────
+
+    @Test
+    void hash_route_becomes_the_page_path() {
+        UrlNormalizer n = new UrlNormalizer("http://localhost:5173", List.of(), List.of());
+        assertThat(n.normalizeLiveUrl("http://localhost:5173/#/customers/606").getTemplate())
+                .isEqualTo("/customers/{id}");
+        assertThat(n.normalizeLiveUrl("http://localhost:5173/#/customers").getTemplate()).isEqualTo("/customers");
+    }
+
+    @Test
+    void hash_route_is_customisable_and_matches_known_pages() {
+        UrlNormalizer n = new UrlNormalizer("http://localhost:5173",
+                List.of("^/reviews/[^/]+$ -> /reviews/{id}"), List.of("/reviews/{id}"));
+        assertThat(n.normalizeLiveUrl("http://localhost:5173/#/reviews/abc"))
+                .isEqualTo(new PageKey("/reviews/{id}"));
+    }
+
+    @Test
+    void hashbang_and_prefix_routes_keep_the_path_prefix() {
+        UrlNormalizer n = new UrlNormalizer("https://app.example.com/admin", List.of(), List.of());
+        assertThat(n.normalizeLiveUrl("https://app.example.com/admin/#/settings/profile").getTemplate())
+                .isEqualTo("/settings/profile");
+        assertThat(n.normalizeLiveUrl("https://app.example.com/admin#!/users/5").getTemplate())
+                .isEqualTo("/users/{id}");
+    }
+
+    @Test
+    void hash_route_query_is_dropped_with_the_route() {
+        UrlNormalizer n = new UrlNormalizer("http://localhost:5173", List.of(), List.of());
+        assertThat(n.normalizeLiveUrl("http://localhost:5173/#/customers?page=2&perPage=25").getTemplate())
+                .isEqualTo("/customers");
+        assertThat(n.normalizeLiveUrl("http://localhost:5173/#/reviews?filter=%7B%22status%22%3A%22pending%22%7D")
+                .getTemplate()).isEqualTo("/reviews");
+    }
+
+    @Test
+    void ordinary_fragment_is_still_dropped() {
+        UrlNormalizer n = new UrlNormalizer("https://app.example.com", List.of(), List.of());
+        assertThat(n.normalizeLiveUrl("https://app.example.com/login#main").getTemplate()).isEqualTo("/login");
+        assertThat(n.normalizeLiveUrl("https://app.example.com/#top").getTemplate()).isEqualTo("/");
+    }
+
+    // ── URLs URI.create rejects ──────────────────────────────────────────────
+
+    @Test
+    void braces_in_query_do_not_leak_the_full_url_into_the_page_key() {
+        UrlNormalizer n = new UrlNormalizer("http://localhost:5173", List.of(), List.of("/reviews"));
+        PageKey k = n.normalizeLiveUrl("http://localhost:5173/reviews?filter={\"status\":\"pending\"}");
+        assertThat(k.getTemplate()).isEqualTo("/reviews");
+    }
+
+    @Test
+    void percent_encoding_is_decoded_but_plus_is_not_a_space() {
+        UrlNormalizer n = new UrlNormalizer("", List.of(), List.of());
+        assertThat(n.normalizeLiveUrl("/catalog/spring%2Djacket").getTemplate()).isEqualTo("/catalog/spring-jacket");
+        assertThat(n.normalizeLiveUrl("/search/a+b").getTemplate()).isEqualTo("/search/a+b");
+    }
+
+    // ── aliases ──────────────────────────────────────────────────────────────
+
+    @Test
+    void alias_route_maps_to_the_declaring_page() {
+        UrlNormalizer n = new UrlNormalizer("http://app", List.of(), List.of("/reviews"));
+        assertThat(n.addAlias("/reviews/{id}", "/reviews")).isTrue();
+        assertThat(n.normalizeLiveUrl("http://app/reviews/606").getTemplate()).isEqualTo("/reviews");
+        assertThat(n.normalizeLiveUrl("http://app/reviews/new").getTemplate()).isEqualTo("/reviews");
+        // one segment per placeholder: deeper paths are not swallowed
+        assertThat(n.normalizeLiveUrl("http://app/reviews/606/history").getTemplate())
+                .isEqualTo("/reviews/{id}/history");
+    }
+
+    @Test
+    void alias_equal_to_the_page_itself_is_rejected() {
+        UrlNormalizer n = new UrlNormalizer("", List.of(), List.of());
+        assertThat(n.addAlias("/reviews", "/reviews")).isFalse();
+        assertThat(n.addAlias("", "/reviews")).isFalse();
+    }
+
+    @Test
+    void declared_page_wins_over_an_alias_that_would_swallow_it() {
+        UrlNormalizer n = new UrlNormalizer("http://app", List.of(), List.of("/reviews", "/reviews/create"));
+        assertThat(n.addAlias("/reviews/{id}", "/reviews")).isTrue();
+        assertThat(n.normalizeLiveUrl("http://app/reviews/create").getTemplate()).isEqualTo("/reviews/create");
+        assertThat(n.normalizeLiveUrl("http://app/reviews/606").getTemplate()).isEqualTo("/reviews");
+    }
 }

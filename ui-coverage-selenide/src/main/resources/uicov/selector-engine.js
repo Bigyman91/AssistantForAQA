@@ -22,7 +22,7 @@
         "[contenteditable=true],[data-testid]";
 
     var GENERATED_ID = [
-        /^:r[0-9a-z]*:$/i,                                   // React useId
+        /^(:r[0-9a-z]*:|\u00abr[0-9a-z]*\u00bb|_r_[0-9a-z]+_)(-[\w-]*)?$/i, // React useId: 18 / 19.0 / 19.2+ (+ derived)
         /^ember\d+$/i,
         /^mat-[\w-]*\d+$/i,                                  // Angular Material
         /^(ng|react|rc|radix|headlessui|downshift|mui|el|vs?|cdk|ui|id)[-_][\w-]*\d+$/i,

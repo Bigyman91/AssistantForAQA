@@ -79,6 +79,28 @@ public class SelectorTest {
     }
 
     @Test
+    void react_useid_in_all_version_formats_is_generated() {
+        // React 18, 19.0–19.1, 19.2+ (and an id a library derived from one)
+        assertThat(ElementKeyResolver.isGeneratedId(":r1:")).isTrue();
+        assertThat(ElementKeyResolver.isGeneratedId("«r1»")).isTrue();
+        assertThat(ElementKeyResolver.isGeneratedId("_r_1_")).isTrue();
+        assertThat(ElementKeyResolver.isGeneratedId("_r_1e_")).isTrue();
+        assertThat(ElementKeyResolver.isGeneratedId("_r_1_-label")).isTrue();
+        assertThat(ElementKeyResolver.isGeneratedId(":R2:")).isTrue();           // server-rendered
+        assertThat(ElementKeyResolver.isGeneratedId("_row_1_")).isFalse();
+        assertThat(ElementKeyResolver.isGeneratedId("email")).isFalse();
+    }
+
+    @Test
+    void resolver_skips_useid_and_falls_back_to_name() {
+        ElementKeyResolver r = new ElementKeyResolver(false);
+        var key = r.fromAttributes(new PageKey("/p"),
+                Map.of("id", "_r_1_", "name", "username"));
+
+        assertThat(key.getSelector().getCanonical()).isEqualTo("[name=\"username\"]");
+    }
+
+    @Test
     void resolver_uses_field_name_when_no_selector_value() {
         ElementKeyResolver r = new ElementKeyResolver(true);
         var key = r.fromParsedField(new PageKey("/p"), null, "submitButton");

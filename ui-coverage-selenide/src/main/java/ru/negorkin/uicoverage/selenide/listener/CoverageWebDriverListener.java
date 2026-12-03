@@ -324,13 +324,20 @@ public class CoverageWebDriverListener implements WebDriverListener {
         return driver.getCurrentUrl();
     }
 
-    /** Drop the URL fragment — of the document part only: in {@code url::#frame-id} the selector stays. */
+    /**
+     * Drop the URL fragment — of the document part only: in {@code url::#frame-id} the selector stays.
+     * A route-like fragment ({@code #/customers}) is the route under hash routing, so it stays too.
+     */
     static String withoutFragment(String url) {
         int sep = url.indexOf("::");
         String head = sep < 0 ? url : url.substring(0, sep);
         String tail = sep < 0 ? "" : url.substring(sep);
         int hash = head.indexOf('#');
-        return (hash < 0 ? head : head.substring(0, hash)) + tail;
+        if (hash < 0) return head + tail;
+        String fragment = head.substring(hash + 1);
+        String route = fragment.startsWith("!/") ? fragment.substring(1) : fragment;
+        // a route-like fragment stays whole: its path and query are the route, as for a plain path
+        return (route.startsWith("/") ? head : head.substring(0, hash)) + tail;
     }
 
     private static String elementId(WebElement element) {
