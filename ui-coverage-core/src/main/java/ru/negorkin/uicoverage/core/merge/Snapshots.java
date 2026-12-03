@@ -44,14 +44,13 @@ public final class Snapshots {
                                        double thresholdPages, double thresholdElements, boolean failOnThreshold,
                                        List<String> unmappedPageObjects) {
         return of(inventory, runId, knownPagesTotal, thresholdPages, thresholdElements, failOnThreshold,
-                unmappedPageObjects, false, null, List.of(), List.of(), "", List.of());
+                unmappedPageObjects, false, null, List.of());
     }
 
     public static InventorySnapshot of(CoverageInventory inventory, String runId, int knownPagesTotal,
                                        double thresholdPages, double thresholdElements, boolean failOnThreshold,
                                        List<String> unmappedPageObjects, boolean noRegression, String baselineReport,
-                                       List<String> knownPages, List<String> analyticsFiles, String baseUrl,
-                                       List<String> urlPatterns) {
+                                       List<String> knownPages) {
         List<InventorySnapshot.Entry> entries = inventory.allEntries().stream().map(Snapshots::entry).toList();
         List<String> visited = inventory.visitedPages().stream().map(PageKey::getTemplate).sorted().toList();
         Map<String, List<String>> pageTests = new TreeMap<>();
@@ -66,8 +65,7 @@ public final class Snapshots {
                         .collect(Collectors.toMap(x -> x.getKey().getTemplate(), Map.Entry::getValue)),
                 noRegression, baselineReport, knownPages,
                 inventory.duplicates().entrySet().stream().collect(Collectors.toMap(
-                        x -> x.getKey().getTemplate(), x -> List.copyOf(x.getValue()))),
-                analyticsFiles, baseUrl, urlPatterns);
+                        x -> x.getKey().getTemplate(), x -> List.copyOf(x.getValue()))));
     }
 
     private static InventorySnapshot.Entry entry(CoverageEntry e) {

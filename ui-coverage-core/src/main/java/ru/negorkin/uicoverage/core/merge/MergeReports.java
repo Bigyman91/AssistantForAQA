@@ -58,12 +58,6 @@ public final class MergeReports {
                 : new CoverageCalculator(knownList);
         CoverageReport report = calculator.calculate(inventory)
                 .withUnmappedPageObjects(Snapshots.unmapped(snapshots));
-        if (!first.analyticsFiles().isEmpty()) {
-            var normalizer = new ru.negorkin.uicoverage.core.normalize.UrlNormalizer(first.baseUrl(), first.urlPatterns(), knownList);
-            var data = ru.negorkin.uicoverage.core.analytics.UsageCsvReader.readAll(
-                    first.analyticsFiles().stream().map(Path::of).toList());
-            report = report.withUsage(ru.negorkin.uicoverage.core.analytics.UsageWeights.compute(report, data, normalizer));
-        }
         new JsonReportWriter(outputDir).write(report);
         new HtmlReportWriter(outputDir).write(report);
         ru.negorkin.uicoverage.core.impact.ElementTestMap.of(report).write(outputDir);

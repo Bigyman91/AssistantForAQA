@@ -255,8 +255,7 @@ public final class UiCoverage {
             Snapshots.write(Snapshots.of(inventory, config.runId, config.knownPages.size(),
                     config.thresholds.pages, config.thresholds.elements, config.thresholds.failOnThreshold,
                     unmappedPageObjects(), config.thresholds.noRegression, config.thresholds.baseline,
-                    config.knownPages.stream().map(p -> normalizer.normalizeTemplate(p).getTemplate()).toList(),
-                    config.analytics.files, config.baseUrl, config.urlPatterns),
+                    config.knownPages.stream().map(p -> normalizer.normalizeTemplate(p).getTemplate()).toList()),
                     raw.resolve(snapshotFile));
             List<InventorySnapshot> all = Snapshots.readAll(raw, config.runId);
             LOG.info("[UiCoverage] Run {}: merging {} snapshot(s).", config.runId, all.size());
@@ -265,28 +264,11 @@ public final class UiCoverage {
         });
     }
 
-    /** Weight the report with analytics, if configured; a broken analytics file only logs a warning. */
-    private CoverageReport withUsage(CoverageReport report) {
-        if (config.analytics.files.isEmpty()) return report;
-        try {
-            var data = ru.negorkin.uicoverage.core.analytics.UsageCsvReader.readAll(
-                    config.analytics.files.stream().map(Path::of).toList());
-            var usage = ru.negorkin.uicoverage.core.analytics.UsageWeights.compute(report, data, normalizer);
-            LOG.info("[UiCoverage] Coverage weighted by usage: {}% ({} pages, {} elements from analytics)",
-                    usage.weightedInteraction(), usage.pages().size(), usage.elements().size());
-            return report.withUsage(usage);
-        } catch (RuntimeException e) {
-            LOG.warn("[UiCoverage] Analytics not applied: {}", e.getMessage());
-            return report;
-        }
-    }
-
     private List<String> unmappedPageObjects() {
         return pageObjectScanner == null ? List.of() : pageObjectScanner.unmappedClasses();
     }
 
     private CoverageReport writeReport(CoverageReport report) {
-        report = withUsage(report);
         try {
             LOG.info("[UiCoverage] JSON report: {}", jsonWriter.write(report).toAbsolutePath());
             LOG.info("[UiCoverage] HTML report: {}", htmlWriter.write(report).toAbsolutePath());

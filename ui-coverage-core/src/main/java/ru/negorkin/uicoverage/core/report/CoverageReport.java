@@ -21,8 +21,6 @@ public final class CoverageReport {
     private final List<TestCoverage> tests;
     /** PageObject quality hints. */
     private final List<QualityHint> quality;
-    /** Coverage weighted by real usage (analytics), or null when no analytics were given. */
-    private final ru.negorkin.uicoverage.core.analytics.UsageReport usage;
 
     public CoverageReport(Instant generatedAt, Summary summary,
                           List<PageCoverage> pages,
@@ -43,29 +41,12 @@ public final class CoverageReport {
                           List<TestCoverage> tests,
                           List<QualityHint> quality) {
         this.quality      = List.copyOf(quality);
-        this.usage        = null;
         this.generatedAt  = generatedAt;
         this.summary      = summary;
         this.pages        = List.copyOf(pages);
         this.weakElements = List.copyOf(weakElements);
         this.unmappedPageObjects = List.of();
         this.tests        = List.copyOf(tests);
-    }
-
-    private CoverageReport(CoverageReport base, ru.negorkin.uicoverage.core.analytics.UsageReport usage) {
-        this.generatedAt  = base.generatedAt;
-        this.summary      = base.summary;
-        this.pages        = base.pages;
-        this.weakElements = base.weakElements;
-        this.unmappedPageObjects = base.unmappedPageObjects;
-        this.tests        = base.tests;
-        this.quality      = base.quality;
-        this.usage        = usage;
-    }
-
-    /** Same report with usage weights from analytics. */
-    public CoverageReport withUsage(ru.negorkin.uicoverage.core.analytics.UsageReport usage) {
-        return new CoverageReport(this, usage);
     }
 
     private CoverageReport(CoverageReport base, List<String> unmapped) {
@@ -76,7 +57,6 @@ public final class CoverageReport {
         this.unmappedPageObjects = List.copyOf(unmapped);
         this.tests        = base.tests;
         this.quality      = base.quality;
-        this.usage        = base.usage;
     }
 
     /** Same report listing PageObject classes that could not be mapped to a page. */
@@ -91,7 +71,6 @@ public final class CoverageReport {
     public List<String>      getUnmappedPageObjects() { return unmappedPageObjects; }
     public List<TestCoverage> getTests()       { return tests; }
     public List<QualityHint> getQuality()      { return quality; }
-    public ru.negorkin.uicoverage.core.analytics.UsageReport getUsage() { return usage; }
 
     // ── Summary ───────────────────────────────────────────────────────────────
 
