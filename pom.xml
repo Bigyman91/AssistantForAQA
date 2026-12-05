@@ -188,16 +188,6 @@
         </pluginManagement>
     </build>
 
-    <!--
-      Release profile: ./mvnw -P release deploy
-
-      Signs, attaches sources/javadoc and publishes to the Maven Central Portal.
-      Not active by default so that `./mvnw verify` stays fast and needs no GPG key.
-
-      Required once in ~/.m2/settings.xml:
-        <server><id>central</id><username>token-user</username><password>token-password</password></server>
-      GPG: the loopback pinentry asks for the passphrase interactively (-Dgpg.passphrase=... for CI).
-    -->
     <profiles>
         <profile>
             <id>release</id>
@@ -247,7 +237,6 @@
                         <extensions>true</extensions>
                         <configuration>
                             <publishingServerId>central</publishingServerId>
-                            <!-- the upload is published manually in the Central Portal UI -->
                             <autoPublish>false</autoPublish>
                         </configuration>
                     </plugin>
