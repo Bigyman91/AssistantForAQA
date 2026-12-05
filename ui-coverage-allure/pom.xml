@@ -4,18 +4,18 @@
     <modelVersion>4.0.0</modelVersion>
 
     <parent>
-        <groupId>ru.negorkin</groupId>
-        <artifactId>ui-assistant-for-aqa-parent</artifactId>
-        <version>0.1.0-SNAPSHOT</version>
+        <groupId>io.github.bigyman91</groupId>
+        <artifactId>assistant-for-aqa-parent</artifactId>
+        <version>X.Y.Z</version>
     </parent>
 
     <artifactId>ui-coverage-allure</artifactId>
-    <name>UiAssistantForAQA :: Allure</name>
+    <name>AssistantForAQA :: Allure</name>
     <description>Allure 2.x integration: per-test "UI coverage" attachments and a run summary result</description>
 
     <dependencies>
         <dependency>
-            <groupId>ru.negorkin</groupId>
+            <groupId>io.github.bigyman91</groupId>
             <artifactId>ui-coverage-selenide</artifactId>
         </dependency>
         <!-- the project's own Allure version is used at runtime -->

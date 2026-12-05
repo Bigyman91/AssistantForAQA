@@ -4,13 +4,13 @@
     <modelVersion>4.0.0</modelVersion>
 
     <parent>
-        <groupId>ru.negorkin</groupId>
-        <artifactId>ui-assistant-for-aqa-parent</artifactId>
-        <version>0.1.0-SNAPSHOT</version>
+        <groupId>io.github.bigyman91</groupId>
+        <artifactId>assistant-for-aqa-parent</artifactId>
+        <version>X.Y.Z</version>
     </parent>
 
     <artifactId>ui-coverage-spring-boot-starter</artifactId>
-    <name>UiAssistantForAQA :: Spring Boot Starter</name>
+    <name>AssistantForAQA :: Spring Boot Starter</name>
     <description>Spring Boot autoconfiguration and @ConfigurationProperties for ui-coverage</description>
 
     <dependencies>
@@ -20,16 +20,16 @@
         </dependency>
 
         <dependency>
-            <groupId>ru.negorkin</groupId>
+            <groupId>io.github.bigyman91</groupId>
             <artifactId>ui-coverage-core</artifactId>
         </dependency>
         <dependency>
-            <groupId>ru.negorkin</groupId>
+            <groupId>io.github.bigyman91</groupId>
             <artifactId>ui-coverage-selenide</artifactId>
         </dependency>
 
         <dependency>
-            <groupId>ru.negorkin</groupId>
+            <groupId>io.github.bigyman91</groupId>
             <artifactId>ui-coverage-inspector</artifactId>
         </dependency>
 

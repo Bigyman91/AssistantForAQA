@@ -1,4 +1,4 @@
-// selector-engine.js — shared in-browser engine for UiAssistantForAQA.
+// selector-engine.js — shared in-browser engine for AssistantForAQA.
 //
 // Installs window.__uicov once per document. Used by:
 //   * DOM inventory scan (coverage denominator),

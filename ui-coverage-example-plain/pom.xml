@@ -4,17 +4,19 @@
     <modelVersion>4.0.0</modelVersion>
 
     <parent>
-        <groupId>ru.negorkin</groupId>
-        <artifactId>ui-assistant-for-aqa-parent</artifactId>
-        <version>0.1.0-SNAPSHOT</version>
+        <groupId>io.github.bigyman91</groupId>
+        <artifactId>assistant-for-aqa-parent</artifactId>
+        <version>X.Y.Z</version>
     </parent>
 
     <artifactId>ui-coverage-example-plain</artifactId>
-    <name>UiAssistantForAQA :: Example (TestNG, no Spring)</name>
+    <name>AssistantForAQA :: Example (TestNG, no Spring)</name>
     <description>Selenide + TestNG without Spring: configured by src/test/resources/ui-coverage.yml,
         tests run in 2 forked JVMs and are merged into one report</description>
 
     <properties>
+        <!-- examples and fixtures are not published to Maven Central -->
+        <maven.deploy.skip>true</maven.deploy.skip>
         <!-- one id per build, shared by all forks: millisecond precision so two builds never collide -->
         <maven.build.timestamp.format>yyyyMMddHHmmssSSS</maven.build.timestamp.format>
         <coverage.runId>${maven.build.timestamp}</coverage.runId>
@@ -68,14 +70,14 @@
     <dependencies>
         <!-- the only library dependency needed: the TestNG integration -->
         <dependency>
-            <groupId>ru.negorkin</groupId>
+            <groupId>io.github.bigyman91</groupId>
             <artifactId>ui-coverage-testng</artifactId>
             <scope>test</scope>
         </dependency>
 
         <!-- Allure: per-test "UI coverage" attachments + run summary -->
         <dependency>
-            <groupId>ru.negorkin</groupId>
+            <groupId>io.github.bigyman91</groupId>
             <artifactId>ui-coverage-allure</artifactId>
             <scope>test</scope>
         </dependency>
@@ -86,7 +88,7 @@
         </dependency>
 
         <dependency>
-            <groupId>ru.negorkin</groupId>
+            <groupId>io.github.bigyman91</groupId>
             <artifactId>ui-coverage-test-fixtures</artifactId>
             <scope>test</scope>
         </dependency>

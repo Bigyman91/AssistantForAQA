@@ -4,13 +4,13 @@
     <modelVersion>4.0.0</modelVersion>
 
     <parent>
-        <groupId>ru.negorkin</groupId>
-        <artifactId>ui-assistant-for-aqa-parent</artifactId>
-        <version>0.1.0-SNAPSHOT</version>
+        <groupId>io.github.bigyman91</groupId>
+        <artifactId>assistant-for-aqa-parent</artifactId>
+        <version>X.Y.Z</version>
     </parent>
 
     <artifactId>ui-coverage-core</artifactId>
-    <name>UiAssistantForAQA :: Core</name>
+    <name>AssistantForAQA :: Core</name>
     <description>Domain model, normalizers, recorder, calculator and report writers — no Spring, no Selenide</description>
 
     <dependencies>

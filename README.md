@@ -1,4 +1,4 @@
-# UiAssistantForAQA
+# AssistantForAQA
 
 **Библиотека для оценки покрытия UI автотестами.**
 
@@ -18,9 +18,9 @@
 
 ```xml
 <dependency>
-    <groupId>ru.negorkin</groupId>
+    <groupId>io.github.bigyman91</groupId>
     <artifactId>ui-coverage-testng</artifactId>   <!-- или ui-coverage-junit5 -->
-    <version>0.1.0-SNAPSHOT</version>
+    <version>1.0.0</version>
     <scope>test</scope>
 </dependency>
 ```
@@ -28,6 +28,10 @@
 Слушатель TestNG и расширение JUnit 5 подключаются сами (`ServiceLoader`) — в `testng.xml` и в
 тестах ничего объявлять не нужно. Готовые примеры: `ui-coverage-example-plain` (TestNG),
 `ui-coverage-example-junit5`, `ui-coverage-example` (TestNG + Spring).
+
+Публикуемые модули — `ui-coverage-core`, `-selenide`, `-testng`, `-junit5`, `-inspector`,
+`-allure`, `-spring-boot-starter` (группа `io.github.bigyman91`). Инспектор как CLI — отдельный
+исполняемый jar с классификатором `cli`. Как выпускается новая версия — `RELEASING.md`.
 
 ### 2. Аннотировать PageObject-классы
 
@@ -270,7 +274,7 @@ UiInspector.dump("orders");   // → target/ui-inspector/orders/
 `ui-coverage-inspector/target/ui-coverage-inspector-<version>-cli.jar`:
 
 ```
-java -jar ui-coverage-inspector-0.1.0-SNAPSHOT-cli.jar --url https://app.example.com/login \
+java -jar ui-coverage-inspector-1.0.0-cli.jar --url https://app.example.com/login \
      --do "type:#login=admin" --do "type:#password=secret" --do "click:button[type=submit]" \
      --do "click:#open-filters" --out ./inspector --package my.pages --locator-style css
 ```
@@ -436,9 +440,9 @@ ui-coverage:
 
 ```xml
 <dependency>
-    <groupId>ru.negorkin</groupId>
+    <groupId>io.github.bigyman91</groupId>
     <artifactId>ui-coverage-allure</artifactId>
-    <version>0.1.0-SNAPSHOT</version>
+    <version>1.0.0</version>
     <scope>test</scope>
 </dependency>
 ```

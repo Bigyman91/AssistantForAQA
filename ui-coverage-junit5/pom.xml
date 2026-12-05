@@ -4,18 +4,18 @@
     <modelVersion>4.0.0</modelVersion>
 
     <parent>
-        <groupId>ru.negorkin</groupId>
-        <artifactId>ui-assistant-for-aqa-parent</artifactId>
-        <version>0.1.0-SNAPSHOT</version>
+        <groupId>io.github.bigyman91</groupId>
+        <artifactId>assistant-for-aqa-parent</artifactId>
+        <version>X.Y.Z</version>
     </parent>
 
     <artifactId>ui-coverage-junit5</artifactId>
-    <name>UiAssistantForAQA :: JUnit 5</name>
+    <name>AssistantForAQA :: JUnit 5</name>
     <description>JUnit 5 integration: extension driving the UiCoverage facade</description>
 
     <dependencies>
         <dependency>
-            <groupId>ru.negorkin</groupId>
+            <groupId>io.github.bigyman91</groupId>
             <artifactId>ui-coverage-selenide</artifactId>
         </dependency>
         <dependency>

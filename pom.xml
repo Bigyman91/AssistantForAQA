@@ -10,12 +10,36 @@
         <relativePath/>
     </parent>
 
-    <groupId>ru.negorkin</groupId>
-    <artifactId>ui-assistant-for-aqa-parent</artifactId>
-    <version>0.1.0-SNAPSHOT</version>
+    <groupId>io.github.bigyman91</groupId>
+    <artifactId>assistant-for-aqa-parent</artifactId>
+    <version>X.Y.Z</version>
     <packaging>pom</packaging>
-    <name>UiAssistantForAQA :: Parent</name>
+    <name>AssistantForAQA :: Parent</name>
     <description>UI test coverage measurement library for AQA engineers</description>
+    <url>https://github.com/Bigyman91/AssistantForAQA</url>
+
+    <licenses>
+        <license>
+            <name>Apache License, Version 2.0</name>
+            <url>https://www.apache.org/licenses/LICENSE-2.0.txt</url>
+            <distribution>repo</distribution>
+        </license>
+    </licenses>
+
+    <developers>
+        <developer>
+            <id>Bigyman91</id>
+            <name>Nikita Egorkin</name>
+            <url>https://github.com/Bigyman91</url>
+        </developer>
+    </developers>
+
+    <scm>
+        <connection>scm:git:https://github.com/Bigyman91/AssistantForAQA.git</connection>
+        <developerConnection>scm:git:ssh://git@github.com/Bigyman91/AssistantForAQA.git</developerConnection>
+        <url>https://github.com/Bigyman91/AssistantForAQA</url>
+        <tag>HEAD</tag>
+    </scm>
 
     <modules>
         <module>ui-coverage-core</module>
@@ -50,37 +74,37 @@
         <dependencies>
             <!-- internal modules -->
             <dependency>
-                <groupId>ru.negorkin</groupId>
+                <groupId>io.github.bigyman91</groupId>
                 <artifactId>ui-coverage-core</artifactId>
                 <version>${project.version}</version>
             </dependency>
             <dependency>
-                <groupId>ru.negorkin</groupId>
+                <groupId>io.github.bigyman91</groupId>
                 <artifactId>ui-coverage-selenide</artifactId>
                 <version>${project.version}</version>
             </dependency>
             <dependency>
-                <groupId>ru.negorkin</groupId>
+                <groupId>io.github.bigyman91</groupId>
                 <artifactId>ui-coverage-inspector</artifactId>
                 <version>${project.version}</version>
             </dependency>
             <dependency>
-                <groupId>ru.negorkin</groupId>
+                <groupId>io.github.bigyman91</groupId>
                 <artifactId>ui-coverage-testng</artifactId>
                 <version>${project.version}</version>
             </dependency>
             <dependency>
-                <groupId>ru.negorkin</groupId>
+                <groupId>io.github.bigyman91</groupId>
                 <artifactId>ui-coverage-junit5</artifactId>
                 <version>${project.version}</version>
             </dependency>
             <dependency>
-                <groupId>ru.negorkin</groupId>
+                <groupId>io.github.bigyman91</groupId>
                 <artifactId>ui-coverage-spring-boot-starter</artifactId>
                 <version>${project.version}</version>
             </dependency>
             <dependency>
-                <groupId>ru.negorkin</groupId>
+                <groupId>io.github.bigyman91</groupId>
                 <artifactId>ui-coverage-test-fixtures</artifactId>
                 <version>${project.version}</version>
             </dependency>
@@ -120,7 +144,7 @@
                 <version>${allure.version}</version>
             </dependency>
             <dependency>
-                <groupId>ru.negorkin</groupId>
+                <groupId>io.github.bigyman91</groupId>
                 <artifactId>ui-coverage-allure</artifactId>
                 <version>${project.version}</version>
             </dependency>
@@ -145,7 +169,90 @@
                         <skip>true</skip>
                     </configuration>
                 </plugin>
+                <plugin>
+                    <groupId>org.apache.maven.plugins</groupId>
+                    <artifactId>maven-source-plugin</artifactId>
+                    <version>3.3.1</version>
+                </plugin>
+                <plugin>
+                    <groupId>org.apache.maven.plugins</groupId>
+                    <artifactId>maven-javadoc-plugin</artifactId>
+                    <version>3.12.0</version>
+                </plugin>
+                <plugin>
+                    <groupId>org.apache.maven.plugins</groupId>
+                    <artifactId>maven-gpg-plugin</artifactId>
+                    <version>3.2.8</version>
+                </plugin>
             </plugins>
         </pluginManagement>
     </build>
+
+    <!--
+      Release profile: ./mvnw -P release deploy
+
+      Signs, attaches sources/javadoc and publishes to the Maven Central Portal.
+      Not active by default so that `./mvnw verify` stays fast and needs no GPG key.
+
+      Required once in ~/.m2/settings.xml:
+        <server><id>central</id><username>token-user</username><password>token-password</password></server>
+      GPG: the loopback pinentry asks for the passphrase interactively (-Dgpg.passphrase=... for CI).
+    -->
+    <profiles>
+        <profile>
+            <id>release</id>
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-source-plugin</artifactId>
+                        <executions>
+                            <execution>
+                                <id>attach-sources</id>
+                                <goals>
+                                    <goal>jar-no-fork</goal>
+                                </goals>
+                            </execution>
+                        </executions>
+                    </plugin>
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-javadoc-plugin</artifactId>
+                        <executions>
+                            <execution>
+                                <id>attach-javadocs</id>
+                                <goals>
+                                    <goal>jar</goal>
+                                </goals>
+                            </execution>
+                        </executions>
+                    </plugin>
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-gpg-plugin</artifactId>
+                        <executions>
+                            <execution>
+                                <id>sign-artifacts</id>
+                                <phase>verify</phase>
+                                <goals>
+                                    <goal>sign</goal>
+                                </goals>
+                            </execution>
+                        </executions>
+                    </plugin>
+                    <plugin>
+                        <groupId>org.sonatype.central</groupId>
+                        <artifactId>central-publishing-maven-plugin</artifactId>
+                        <version>0.12.0</version>
+                        <extensions>true</extensions>
+                        <configuration>
+                            <publishingServerId>central</publishingServerId>
+                            <!-- the upload is published manually in the Central Portal UI -->
+                            <autoPublish>false</autoPublish>
+                        </configuration>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
+    </profiles>
 </project>

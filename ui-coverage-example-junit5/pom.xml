@@ -4,31 +4,36 @@
     <modelVersion>4.0.0</modelVersion>
 
     <parent>
-        <groupId>ru.negorkin</groupId>
-        <artifactId>ui-assistant-for-aqa-parent</artifactId>
-        <version>0.1.0-SNAPSHOT</version>
+        <groupId>io.github.bigyman91</groupId>
+        <artifactId>assistant-for-aqa-parent</artifactId>
+        <version>X.Y.Z</version>
     </parent>
 
     <artifactId>ui-coverage-example-junit5</artifactId>
-    <name>UiAssistantForAQA :: Example (JUnit 5, no Spring)</name>
+    <name>AssistantForAQA :: Example (JUnit 5, no Spring)</name>
     <description>Selenide + JUnit 5: extension auto-detected via junit-platform.properties</description>
+
+    <properties>
+        <!-- examples and fixtures are not published to Maven Central -->
+        <maven.deploy.skip>true</maven.deploy.skip>
+    </properties>
 
     <dependencies>
         <dependency>
-            <groupId>ru.negorkin</groupId>
+            <groupId>io.github.bigyman91</groupId>
             <artifactId>ui-coverage-junit5</artifactId>
             <scope>test</scope>
         </dependency>
 
         <!-- without Allure on the classpath: must switch itself off quietly -->
         <dependency>
-            <groupId>ru.negorkin</groupId>
+            <groupId>io.github.bigyman91</groupId>
             <artifactId>ui-coverage-allure</artifactId>
             <scope>test</scope>
         </dependency>
 
         <dependency>
-            <groupId>ru.negorkin</groupId>
+            <groupId>io.github.bigyman91</groupId>
             <artifactId>ui-coverage-test-fixtures</artifactId>
             <scope>test</scope>
         </dependency>
