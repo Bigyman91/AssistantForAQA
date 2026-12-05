@@ -48,7 +48,9 @@
 
     <build>
         <plugins>
-            <!-- ui-coverage-inspector-<version>-cli.jar: runnable, with all dependencies -->
+            <!-- ui-coverage-inspector-<version>-cli.jar: runnable, with all dependencies.
+                 Built into target/ but not attached to the project, so it stays out of the
+                 Maven Central bundle (shaded jars are ~37 MB, which is 95% of the upload). -->
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-shade-plugin</artifactId>
@@ -59,8 +61,7 @@
                             <goal>shade</goal>
                         </goals>
                         <configuration>
-                            <shadedArtifactAttached>true</shadedArtifactAttached>
-                            <shadedClassifierName>cli</shadedClassifierName>
+                            <outputFile>${project.build.directory}/${project.build.finalName}-cli.jar</outputFile>
                             <createDependencyReducedPom>false</createDependencyReducedPom>
                             <transformers combine.self="override">
                                 <transformer implementation="org.apache.maven.plugins.shade.resource.ManifestResourceTransformer">

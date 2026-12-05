@@ -271,7 +271,8 @@ UiInspector.dump("orders");   // → target/ui-inspector/orders/
 элементы, поэтому попадают и модалки-порталы, которые тест открыл и закрыл.
 
 **Из командной строки, без тестов:** `./mvnw -pl ui-coverage-inspector package` собирает
-`ui-coverage-inspector/target/ui-coverage-inspector-<version>-cli.jar`:
+`ui-coverage-inspector/target/ui-coverage-inspector-<version>-cli.jar` (в Maven Central этого jar нет —
+он утолщён зависимостями; готовый файл прилагается к GitHub Release, либо соберите сами):
 
 ```
 java -jar ui-coverage-inspector-1.0.0-cli.jar --url https://app.example.com/login \
