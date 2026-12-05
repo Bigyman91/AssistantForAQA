@@ -6,7 +6,7 @@
     <parent>
         <groupId>io.github.bigyman91</groupId>
         <artifactId>assistant-for-aqa-parent</artifactId>
-        <version>X.Y.Z</version>
+        <version>1.0.0</version>
     </parent>
 
     <artifactId>ui-coverage-testng</artifactId>

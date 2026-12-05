@@ -12,7 +12,7 @@
 
     <groupId>io.github.bigyman91</groupId>
     <artifactId>assistant-for-aqa-parent</artifactId>
-    <version>X.Y.Z</version>
+    <version>1.0.0</version>
     <packaging>pom</packaging>
     <name>AssistantForAQA :: Parent</name>
     <description>UI test coverage measurement library for AQA engineers</description>
